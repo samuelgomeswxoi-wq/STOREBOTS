@@ -29,13 +29,14 @@ function aplicar(obj) {
 
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
-async function carregar(client, channelId) {
+async function carregar(client, channelId, tentativas = 3) {
+  if (podeEnviar) return; // já carregou do Discord
   canalId = channelId || null;
   rest = client ? client.rest : null;
   botId = client?.user?.id || null;
 
   if (rest && canalId) {
-    for (let tentativa = 1; tentativa <= 3; tentativa++) {
+    for (let tentativa = 1; tentativa <= tentativas; tentativa++) {
       try {
         const msgs = await rest.get(Routes.channelMessages(canalId), { query: new URLSearchParams({ limit: '50' }) });
         const msg = msgs.find((m) => m.author?.id === botId && m.attachments?.some((a) => a.filename === NOME));
@@ -56,13 +57,18 @@ async function carregar(client, channelId) {
       } catch (e) {
         estado.erro = e.message;
         console.error(`[dados] erro lendo o canal (tentativa ${tentativa}): ${e.message}`);
-        await esperar(3000);
+        if (tentativa < tentativas) await esperar(3000);
       }
+    }
+    if (podeEnviar && estado.carregado) {
+      // conseguiu agora depois de ter falhado: manda o que está na memória pro canal
+      ultimoJson = '';
+      salvar();
     }
     if (!podeEnviar) console.error('[dados] não consegui ler o canal; NÃO vou sobrescrever o backup do Discord.');
   }
 
-  if (estado.origem === 'nenhuma') {
+  if (estado.origem === 'nenhuma' && !estado.carregado) {
     try {
       if (fs.existsSync(ARQUIVO)) {
         aplicar(JSON.parse(fs.readFileSync(ARQUIVO, 'utf8')));
@@ -73,9 +79,11 @@ async function carregar(client, channelId) {
     }
   }
 
-  ultimoJson = JSON.stringify(data);
+  if (!estado.carregado) ultimoJson = JSON.stringify(data);
   estado.carregado = true;
 }
+
+const pronto = () => podeEnviar;
 
 function salvar() {
   clearTimeout(timer);
@@ -102,4 +110,4 @@ async function escrever() {
   ultimaMsg = msg.id;
 }
 
-module.exports = { data, carregar, salvar, estado };
+module.exports = { data, carregar, salvar, estado, pronto };

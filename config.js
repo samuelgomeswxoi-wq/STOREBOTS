@@ -10,9 +10,9 @@ module.exports = {
   REDIRECT_URI: `${PUBLIC_URL}/auth/callback`,
   API: 'https://discord.com/api/v10',
 
-  CLIENT_ID: process.env.CLIENT_ID || '',
+  CLIENT_ID: (process.env.CLIENT_ID || '').trim(),
   CLIENT_SECRET: process.env.CLIENT_SECRET || '',
-  GUILD_ID: process.env.GUILD_ID || '',
+  GUILD_ID: (process.env.GUILD_ID || '').trim(),
   INVITE_URL: process.env.INVITE_URL || '',
   SESSION_SECRET: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
   SESSION_SECRET_DEFINIDO: !!process.env.SESSION_SECRET,
@@ -24,7 +24,7 @@ module.exports = {
   INTERVALO_LOGIN: (Number(process.env.INTERVALO_LOGIN) || 5) * 1000,
 
   // canal privado do seu servidor onde o BOT1 guarda o backup das keys/licenças
-  DATA_CHANNEL_ID: process.env.DATA_CHANNEL_ID || '',
+  DATA_CHANNEL_ID: (process.env.DATA_CHANNEL_ID || '').replace(/\D/g, ''),
   // minutos que um servidor sem licença tem pra usar /ativar antes dos bots saírem
   TEMPO_ATIVAR: Number(process.env.TEMPO_ATIVAR) || 10,
   // servidores sempre liberados além do GUILD_ID (IDs separados por vírgula)

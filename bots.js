@@ -476,8 +476,30 @@ async function diagnostico() {
     add(pode, 'Bot principal tem a permissão "Criar convite"', pode ? 'OK' : 'Dê a permissão Criar convite pro cargo do bot. Sem ela ninguém é puxado pro servidor.');
   }
 
-  add(!!cfg.DATA_CHANNEL_ID && store.estado.origem.startsWith('discord'), 'Backup das keys no Discord',
-    cfg.DATA_CHANNEL_ID ? (store.estado.erro ? `Erro: ${store.estado.erro}` : `Carregado de: ${store.estado.origem}`) : 'Sem DATA_CHANNEL_ID as keys e licenças somem quando o site reinicia.');
+  if (!cfg.DATA_CHANNEL_ID) {
+    add(false, 'Backup das keys no Discord', 'Sem DATA_CHANNEL_ID as keys e licenças somem quando o site reinicia.');
+  } else {
+    if (!store.pronto() && online(p)) await store.carregar(p.client, cfg.DATA_CHANNEL_ID, 1); // tenta de novo agora
+    let det = `OK (carregado de: ${store.estado.origem})`;
+    if (!store.pronto()) {
+      const canal = online(p) ? p.client.channels.cache.get(cfg.DATA_CHANNEL_ID) : null;
+      if (!canal) {
+        det = `O canal ${cfg.DATA_CHANNEL_ID} não está em nenhum servidor onde o bot principal está. Esse ID não é do #backup-bots (copie com botão direito no canal → Copiar ID do canal).`;
+      } else {
+        const perms = canal.permissionsFor(canal.guild.members.me);
+        const falta = [
+          ['ViewChannel', 'Ver canal'],
+          ['SendMessages', 'Enviar mensagens'],
+          ['AttachFiles', 'Anexar arquivos'],
+          ['ReadMessageHistory', 'Ler histórico de mensagens'],
+        ].filter(([k]) => !perms?.has(PermissionFlagsBits[k])).map(([, n]) => n);
+        det = falta.length
+          ? `No canal #${canal.name}, o ${p.client.user.username} não tem: ${falta.join(', ')}. Libere nas permissões do canal e clique em "Verificar de novo".`
+          : `Erro: ${store.estado.erro}`;
+      }
+    }
+    add(store.pronto(), 'Backup das keys no Discord', det);
+  }
 
   const convites = [...bots.values()]
     .sort((a, b) => a.slot - b.slot)
@@ -528,6 +550,10 @@ async function iniciar() {
   }
 
   setInterval(verificarExpiradas, 60_000);
+  // se o backup falhou, tenta de novo a cada 2 minutos
+  setInterval(() => {
+    if (cfg.DATA_CHANNEL_ID && !store.pronto() && online(p)) store.carregar(p.client, cfg.DATA_CHANNEL_ID, 1);
+  }, 120_000);
 }
 
 function desligarTodos() {
