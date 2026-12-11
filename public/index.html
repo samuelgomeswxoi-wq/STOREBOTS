@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>BOTS STORE</title>
+  <link rel="icon" href="/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <div class="bg-glow"></div>
+
+  <header class="topo">
+    <a href="/" class="marca">
+      <img src="/logo.png" alt="" class="marca-logo" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'marca-logo marca-fallback',textContent:'BS'}))" />
+      <span>BOTS <b>STORE</b></span>
+    </a>
+    <div id="area-usuario" class="area-usuario"></div>
+  </header>
+
+  <main>
+    <section class="hero">
+      <span class="selo"><span class="ponto"></span> <span id="hero-online">0</span> bots online agora</span>
+      <h1>Os bots da <span class="grad">BOTS STORE</span>, sempre online.</h1>
+      <p>Entre com sua conta do Discord para acessar a loja e entrar automaticamente no nosso servidor.</p>
+      <div id="hero-acoes" class="hero-acoes"></div>
+    </section>
+
+    <div id="aviso" class="aviso escondido"></div>
+
+    <section class="secao">
+      <div class="secao-topo">
+        <h2>Nossos bots</h2>
+        <div id="info-admin" class="info-admin escondido"></div>
+      </div>
+      <div id="grade" class="grade">
+        <div class="vazio">Carregando bots…</div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="rodape">© <span id="ano"></span> BOTS STORE · Todos os direitos reservados</footer>
+
+  <!-- Modal de edição -->
+  <div id="modal" class="modal escondido" role="dialog" aria-modal="true">
+    <div class="modal-caixa">
+      <div class="preview">
+        <div id="prev-banner" class="prev-banner">
+          <label class="troca troca-banner">Trocar banner
+            <input type="file" id="inp-banner" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+          </label>
+          <button id="btn-tirar-banner" class="troca troca-tirar" type="button">Remover</button>
+        </div>
+        <label class="prev-avatar-wrap" title="Trocar foto">
+          <img id="prev-avatar" class="prev-avatar" alt="" />
+          <span class="prev-avatar-hover">Trocar</span>
+          <input type="file" id="inp-avatar" accept="image/png,image/jpeg,image/gif,image/webp" hidden />
+        </label>
+      </div>
+
+      <form id="form" class="form">
+        <label>Nome do bot (@)
+          <div class="campo-arroba"><span>@</span><input id="inp-nome" maxlength="32" minlength="2" required /></div>
+          <small>No Discord, o nome do bot e o @ são a mesma coisa. Dá pra trocar no máximo 2 vezes por hora.</small>
+        </label>
+        <label>Bio (Sobre mim)
+          <textarea id="inp-bio" maxlength="400" rows="5" placeholder="Escreva algo sobre o bot…"></textarea>
+          <small><span id="cont-bio">0</span>/400</small>
+        </label>
+        <div class="form-acoes">
+          <button type="button" class="btn btn-sec" id="btn-cancelar">Cancelar</button>
+          <button type="submit" class="btn btn-pri" id="btn-salvar">Salvar alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast escondido"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
