@@ -1,0 +1,32 @@
+const crypto = require('crypto');
+
+const lista = (v) => String(v || '').split(',').map((s) => s.trim()).filter(Boolean);
+const PORT = process.env.PORT || 3000;
+const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
+
+module.exports = {
+  PORT,
+  PUBLIC_URL,
+  REDIRECT_URI: `${PUBLIC_URL}/auth/callback`,
+  API: 'https://discord.com/api/v10',
+
+  CLIENT_ID: process.env.CLIENT_ID || '',
+  CLIENT_SECRET: process.env.CLIENT_SECRET || '',
+  GUILD_ID: process.env.GUILD_ID || '',
+  INVITE_URL: process.env.INVITE_URL || '',
+  SESSION_SECRET: process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex'),
+  SESSION_SECRET_DEFINIDO: !!process.env.SESSION_SECRET,
+
+  ADMIN_USERNAMES: lista(process.env.ADMIN_USERNAMES || 'xxsamucaxx0470').map((s) => s.toLowerCase()),
+  ADMIN_IDS: lista(process.env.ADMIN_IDS),
+
+  STATUS_TEXTO: process.env.STATUS_TEXTO || '',
+  INTERVALO_LOGIN: (Number(process.env.INTERVALO_LOGIN) || 5) * 1000,
+
+  // canal privado do seu servidor onde o BOT1 guarda o backup das keys/licenças
+  DATA_CHANNEL_ID: process.env.DATA_CHANNEL_ID || '',
+  // minutos que um servidor sem licença tem pra usar /ativar antes dos bots saírem
+  TEMPO_ATIVAR: Number(process.env.TEMPO_ATIVAR) || 10,
+  // servidores sempre liberados além do GUILD_ID (IDs separados por vírgula)
+  SERVIDORES_LIBERADOS: lista(process.env.SERVIDORES_LIBERADOS),
+};

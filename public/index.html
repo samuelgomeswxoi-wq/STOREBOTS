@@ -30,20 +30,79 @@
 
     <div id="aviso" class="aviso escondido"></div>
 
-    <section class="secao">
+    <!-- abas do dono -->
+    <nav id="abas" class="abas escondido">
+      <button class="aba ativa" data-aba="bots">Bots</button>
+      <button class="aba" data-aba="keys">Keys</button>
+      <button class="aba" data-aba="servidores">Servidores</button>
+      <button class="aba" data-aba="config">Configuração</button>
+    </nav>
+
+    <!-- BOTS -->
+    <section class="secao painel" id="painel-bots">
       <div class="secao-topo">
         <h2>Nossos bots</h2>
         <div id="info-admin" class="info-admin escondido"></div>
       </div>
-      <div id="grade" class="grade">
-        <div class="vazio">Carregando bots…</div>
+      <div id="barra-massa" class="barra-massa escondido">
+        <label class="check"><input type="checkbox" id="sel-todos" /> Selecionar todos</label>
+        <span id="qtd-sel" class="qtd-sel">0 selecionados</span>
+        <div class="barra-acoes">
+          <button class="btn btn-pri btn-peq" id="btn-editar-massa" disabled>Editar selecionados</button>
+          <button class="btn btn-sec btn-peq" id="btn-ligar-massa" disabled>Ligar</button>
+          <button class="btn btn-perigo btn-peq" id="btn-desligar-massa" disabled>Desativar</button>
+        </div>
+      </div>
+      <div id="grade" class="grade"><div class="vazio">Carregando bots…</div></div>
+    </section>
+
+    <!-- KEYS -->
+    <section class="secao painel escondido" id="painel-keys">
+      <div class="secao-topo"><h2>Keys</h2></div>
+      <form id="form-key" class="caixa form-linha">
+        <label>Duração (dias)<input type="number" id="key-dias" min="0" value="30" /><small>0 = permanente</small></label>
+        <label>Usos<input type="number" id="key-usos" min="1" value="1" /><small>quantos servidores</small></label>
+        <label>Quantidade<input type="number" id="key-qtd" min="1" max="50" value="1" /><small>keys de uma vez</small></label>
+        <label class="cresce">Observação<input id="key-nota" maxlength="100" placeholder="Ex: cliente João" /><small>&nbsp;</small></label>
+        <button class="btn btn-pri" type="submit">Gerar key</button>
+      </form>
+      <p class="dica">Quem adicionar um bot num servidor usa <b>/ativar</b> com a key. Cada servidor só pode usar a mesma key 1 vez. Sem key, os bots saem depois de <b id="tempo-ativar">10</b> minutos.</p>
+      <div class="caixa tabela-wrap"><table class="tabela" id="tab-keys"></table></div>
+    </section>
+
+    <!-- SERVIDORES -->
+    <section class="secao painel escondido" id="painel-servidores">
+      <div class="secao-topo"><h2>Servidores</h2></div>
+      <form id="form-liberar" class="caixa form-linha">
+        <label class="cresce">ID do servidor<input id="lib-id" placeholder="123456789012345678" required /><small>&nbsp;</small></label>
+        <label>Dias<input type="number" id="lib-dias" min="0" value="30" /><small>0 = permanente</small></label>
+        <button class="btn btn-pri" type="submit">Liberar sem key</button>
+      </form>
+      <div class="caixa tabela-wrap"><table class="tabela" id="tab-servidores"></table></div>
+    </section>
+
+    <!-- CONFIG -->
+    <section class="secao painel escondido" id="painel-config">
+      <div class="secao-topo"><h2>Configuração</h2><button class="btn btn-sec btn-peq" id="btn-recheck">Verificar de novo</button></div>
+      <div class="caixa">
+        <h3>Diagnóstico</h3>
+        <ul id="lista-checks" class="checks"></ul>
+        <p class="dica">Redirect do OAuth2 (cole no Developer Portal do bot principal): <code id="redirect-url"></code></p>
+      </div>
+      <div class="caixa">
+        <div class="caixa-topo">
+          <h3>Levar os bots pro servidor</h3>
+          <button class="btn btn-pri btn-peq" id="btn-abrir-todos">Abrir todos que faltam</button>
+        </div>
+        <p class="dica">O Discord não deixa adicionar bots sozinho: clique em cada um e confirme na tela do Discord. Se o navegador bloquear as abas, permita pop-ups pro site.</p>
+        <div id="lista-convites" class="convites"></div>
       </div>
     </section>
   </main>
 
   <footer class="rodape">© <span id="ano"></span> BOTS STORE · Todos os direitos reservados</footer>
 
-  <!-- Modal de edição -->
+  <!-- Modal de edição (1 bot ou vários) -->
   <div id="modal" class="modal escondido" role="dialog" aria-modal="true">
     <div class="modal-caixa">
       <div class="preview">
@@ -61,14 +120,16 @@
       </div>
 
       <form id="form" class="form">
+        <div id="titulo-massa" class="titulo-massa escondido"></div>
         <label>Nome do bot (@)
-          <div class="campo-arroba"><span>@</span><input id="inp-nome" maxlength="32" minlength="2" required /></div>
-          <small>No Discord, o nome do bot e o @ são a mesma coisa. Dá pra trocar no máximo 2 vezes por hora.</small>
+          <div class="campo-arroba"><span>@</span><input id="inp-nome" maxlength="32" /></div>
+          <small id="dica-nome">No Discord, o nome do bot e o @ são a mesma coisa. Dá pra trocar no máximo 2 vezes por hora.</small>
         </label>
         <label>Bio (Sobre mim)
           <textarea id="inp-bio" maxlength="400" rows="5" placeholder="Escreva algo sobre o bot…"></textarea>
-          <small><span id="cont-bio">0</span>/400</small>
+          <small><span id="cont-bio">0</span>/400 <span id="dica-bio"></span></small>
         </label>
+        <label id="linha-mudar-bio" class="check escondido"><input type="checkbox" id="chk-bio" /> Alterar a bio de todos</label>
         <div class="form-acoes">
           <button type="button" class="btn btn-sec" id="btn-cancelar">Cancelar</button>
           <button type="submit" class="btn btn-pri" id="btn-salvar">Salvar alterações</button>

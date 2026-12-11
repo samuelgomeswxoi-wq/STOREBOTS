@@ -1,156 +1,47 @@
 // BOTS STORE — site + bots do Discord no mesmo serviço do Render.
-// Veja o README.md para a lista de variáveis de ambiente.
+// Variáveis de ambiente: veja o README.md
 
 const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const cookieSession = require('cookie-session');
-const { Client, GatewayIntentBits, Options, ActivityType, Routes } = require('discord.js');
+const cfg = require('./config');
+const store = require('./store');
+const B = require('./bots');
 
-// ================== CONFIG ==================
-const PORT = process.env.PORT || 3000;
-const PUBLIC_URL = (process.env.PUBLIC_URL || process.env.RENDER_EXTERNAL_URL || `http://localhost:${PORT}`).replace(/\/$/, '');
-const REDIRECT_URI = `${PUBLIC_URL}/auth/callback`;
-const CLIENT_ID = process.env.CLIENT_ID || '';
-const CLIENT_SECRET = process.env.CLIENT_SECRET || '';
-const GUILD_ID = process.env.GUILD_ID || '';
-const INVITE_URL = process.env.INVITE_URL || '';
-const SESSION_SECRET = process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
-const ADMIN_USERNAMES = (process.env.ADMIN_USERNAMES || 'xxsamucaxx0470').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
-const ADMIN_IDS = (process.env.ADMIN_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
-const STATUS_TEXTO = process.env.STATUS_TEXTO || '';
-const INTERVALO_LOGIN = (Number(process.env.INTERVALO_LOGIN) || 5) * 1000;
-const API = 'https://discord.com/api/v10';
+if (!cfg.SESSION_SECRET_DEFINIDO) console.warn('SESSION_SECRET não definido: todo mundo será deslogado a cada reinício.');
 
-if (!process.env.SESSION_SECRET) console.warn('SESSION_SECRET não definido: todo mundo será deslogado a cada reinício.');
-
-// ================== BOTS ==================
-const tokens = Object.keys(process.env)
-  .filter((k) => /^TOKEN_\d+$/.test(k) && process.env[k].trim())
-  .sort((a, b) => Number(a.slice(6)) - Number(b.slice(6)))
-  .map((k) => ({ slot: Number(k.slice(6)), token: process.env[k].trim() }));
-
-/** slot -> { slot, client, status, bio, erro } */
-const bots = new Map();
-const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
-
-function criarCliente() {
-  return new Client({
-    intents: [GatewayIntentBits.Guilds],
-    makeCache: Options.cacheWithLimits({
-      ...Options.DefaultMakeCacheSettings,
-      MessageManager: 0,
-      PresenceManager: 0,
-      ReactionManager: 0,
-      ThreadManager: 0,
-      GuildEmojiManager: 0,
-      GuildStickerManager: 0,
-      VoiceStateManager: 0,
-      GuildMemberManager: { maxSize: 0, keepOverLimit: (m) => m.id === m.client.user.id },
-    }),
-    presence: {
-      status: 'online',
-      activities: STATUS_TEXTO ? [{ name: STATUS_TEXTO, type: ActivityType.Playing }] : [],
-    },
-  });
-}
-
-async function carregarPerfil(bot) {
-  try {
-    await bot.client.user.fetch(true); // traz o banner
-    const app = await bot.client.rest.get(Routes.currentApplication());
-    bot.bio = app.description || '';
-  } catch (e) {
-    console.error(`[bot ${bot.slot}] não consegui ler perfil: ${e.message}`);
-  }
-}
-
-async function ligarBot({ slot, token }) {
-  const client = criarCliente();
-  const bot = { slot, client, status: 'conectando', bio: '', erro: null };
-  bots.set(slot, bot);
-
-  client.once('ready', async () => {
-    bot.status = 'online';
-    await carregarPerfil(bot);
-    console.log(`[bot ${slot}] online como ${client.user.tag}`);
-  });
-  client.on('shardDisconnect', () => (bot.status = 'offline'));
-  client.on('shardReconnecting', () => (bot.status = 'reconectando'));
-  client.on('shardResume', () => (bot.status = 'online'));
-  client.on('error', (e) => console.error(`[bot ${slot}] erro: ${e.message}`));
-
-  try {
-    await client.login(token);
-  } catch (e) {
-    client.destroy();
-    if (e.code === 'TokenInvalid') {
-      bot.status = 'token inválido';
-      console.error(`[bot ${slot}] token inválido.`);
-      return;
-    }
-    bot.status = 'erro';
-    console.error(`[bot ${slot}] falha no login: ${e.message}. Tentando em 60s.`);
-    setTimeout(() => ligarBot({ slot, token }), 60_000);
-  }
-}
-
-function botPublico(bot) {
-  const u = bot.client.user;
-  return {
-    slot: bot.slot,
-    status: bot.status,
-    id: u?.id || null,
-    username: u?.username || `Bot ${bot.slot}`,
-    avatar: u ? u.displayAvatarURL({ size: 256, extension: 'png' }) : null,
-    banner: u?.bannerURL?.({ size: 1024 }) || null,
-    accentColor: u?.hexAccentColor || null,
-    bio: bot.bio || '',
-    ping: bot.status === 'online' ? bot.client.ws.ping : null,
-    servidores: bot.status === 'online' ? bot.client.guilds.cache.size : 0,
-  };
-}
-
-// bot usado pra colocar as pessoas no servidor: precisa ser da MESMA aplicação do CLIENT_ID
-function botDoLogin() {
-  for (const b of bots.values()) if (b.client.user?.id === CLIENT_ID && b.status === 'online') return b;
-  return null;
-}
-
-// ================== SITE ==================
 const app = express();
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '15mb' }));
+app.use(express.json({ limit: '30mb' }));
 app.use(
   cookieSession({
     name: 'bs_sessao',
-    secret: SESSION_SECRET,
+    secret: cfg.SESSION_SECRET,
     maxAge: 30 * 24 * 60 * 60 * 1000,
     sameSite: 'lax',
-    secure: PUBLIC_URL.startsWith('https'),
+    secure: cfg.PUBLIC_URL.startsWith('https'),
     httpOnly: true,
   })
 );
 app.use(express.static(path.join(__dirname, 'public')));
 
-const ehAdmin = (u) => !!u && (ADMIN_IDS.includes(u.id) || ADMIN_USERNAMES.includes(String(u.username).toLowerCase()));
-
-function precisaAdmin(req, res, next) {
-  if (!ehAdmin(req.session.user)) return res.status(403).json({ erro: 'Só o dono pode fazer isso.' });
-  next();
-}
+const ehAdmin = (u) => !!u && (cfg.ADMIN_IDS.includes(u.id) || cfg.ADMIN_USERNAMES.includes(String(u.username).toLowerCase()));
+const admin = (req, res, next) => (ehAdmin(req.session.user) ? next() : res.status(403).json({ erro: 'Só o dono pode fazer isso.' }));
+const ehImagem = (s) => typeof s === 'string' && /^data:image\/(png|jpe?g|gif|webp);base64,/.test(s);
+const rota = (fn) => (req, res) => Promise.resolve(fn(req, res)).catch((e) => res.status(400).json({ erro: e.message }));
 
 app.get('/health', (_req, res) => res.send('ok'));
 
-// ---------- login com Discord ----------
+// ================= LOGIN COM DISCORD =================
 app.get('/auth/login', (req, res) => {
-  if (!CLIENT_ID || !CLIENT_SECRET) return res.status(500).send('CLIENT_ID / CLIENT_SECRET não configurados no Render.');
+  if (!cfg.CLIENT_ID || !cfg.CLIENT_SECRET) return res.status(500).send('CLIENT_ID / CLIENT_SECRET não configurados no Render.');
   const state = crypto.randomBytes(16).toString('hex');
   req.session.state = state;
   const params = new URLSearchParams({
-    client_id: CLIENT_ID,
+    client_id: cfg.CLIENT_ID,
     response_type: 'code',
-    redirect_uri: REDIRECT_URI,
+    redirect_uri: cfg.REDIRECT_URI,
     scope: 'identify guilds.join',
     state,
     prompt: 'none',
@@ -158,49 +49,64 @@ app.get('/auth/login', (req, res) => {
   res.redirect(`https://discord.com/oauth2/authorize?${params}`);
 });
 
+const MOTIVOS = {
+  50013: 'O bot principal não tem a permissão "Criar convite" no servidor.',
+  10004: 'O bot principal não está no servidor (ou o GUILD_ID está errado).',
+  30001: 'Você já está no limite de servidores do Discord. Saia de algum e tente de novo.',
+  40007: 'Você está banido do servidor.',
+  50025: 'O login não deu permissão pra entrar em servidores. Saia e entre de novo.',
+  50001: 'O bot principal não tem acesso ao servidor.',
+};
+
 app.get('/auth/callback', async (req, res) => {
   const { code, state } = req.query;
   if (!code || !state || state !== req.session.state) return res.redirect('/?erro=login');
   req.session.state = null;
 
   try {
-    // troca o code pelo token
-    const tokenRes = await fetch(`${API}/oauth2/token`, {
+    const tokenRes = await fetch(`${cfg.API}/oauth2/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
-        client_id: CLIENT_ID,
-        client_secret: CLIENT_SECRET,
+        client_id: cfg.CLIENT_ID,
+        client_secret: cfg.CLIENT_SECRET,
         grant_type: 'authorization_code',
         code: String(code),
-        redirect_uri: REDIRECT_URI,
+        redirect_uri: cfg.REDIRECT_URI,
       }),
     });
     const tokenData = await tokenRes.json();
     if (!tokenRes.ok) throw new Error(`token: ${JSON.stringify(tokenData)}`);
 
-    // quem é o usuário
-    const userRes = await fetch(`${API}/users/@me`, { headers: { Authorization: `Bearer ${tokenData.access_token}` } });
+    const userRes = await fetch(`${cfg.API}/users/@me`, { headers: { Authorization: `Bearer ${tokenData.access_token}` } });
     const user = await userRes.json();
     if (!userRes.ok) throw new Error(`user: ${JSON.stringify(user)}`);
 
-    // coloca no servidor
+    // puxa pro servidor
     let entrou = 'nao_configurado';
-    const botLogin = botDoLogin();
-    if (GUILD_ID && botLogin) {
-      const r = await fetch(`${API}/guilds/${GUILD_ID}/members/${user.id}`, {
+    let motivo = null;
+    const p = B.principal();
+    if (!cfg.GUILD_ID) motivo = 'GUILD_ID não configurado.';
+    else if (!B.online(p)) motivo = 'O bot principal está offline.';
+    else if (p.id !== cfg.CLIENT_ID) motivo = 'O CLIENT_ID não é da mesma aplicação de nenhum bot. Use o ID do aplicativo do BOT1.';
+    else {
+      const r = await fetch(`${cfg.API}/guilds/${cfg.GUILD_ID}/members/${user.id}`, {
         method: 'PUT',
-        headers: { Authorization: `Bot ${botLogin.client.token}`, 'Content-Type': 'application/json' },
+        headers: { Authorization: `Bot ${p.client.token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ access_token: tokenData.access_token }),
       });
       if (r.status === 201) entrou = 'entrou';
       else if (r.status === 204) entrou = 'ja_estava';
       else {
         entrou = 'falhou';
-        console.error(`Não consegui colocar ${user.username} no servidor: ${r.status} ${await r.text()}`);
+        const corpo = await r.json().catch(() => ({}));
+        motivo = MOTIVOS[corpo.code] || `Erro do Discord ${r.status}: ${corpo.message || 'desconhecido'}`;
+        console.error(`[login] não coloquei ${user.username} no servidor: ${r.status} ${JSON.stringify(corpo)}`);
       }
-    } else if (GUILD_ID) {
-      console.error('Nenhum bot online com o mesmo ID do CLIENT_ID; não dá pra puxar pro servidor.');
+    }
+    if (entrou === 'nao_configurado') {
+      entrou = 'falhou';
+      console.error(`[login] ${motivo}`);
     }
 
     req.session.user = {
@@ -212,9 +118,10 @@ app.get('/auth/callback', async (req, res) => {
         : `https://cdn.discordapp.com/embed/avatars/${(BigInt(user.id) >> 22n) % 6n}.png`,
     };
     req.session.entrou = entrou;
+    req.session.motivo = motivo;
     res.redirect('/');
   } catch (e) {
-    console.error('Erro no login:', e.message);
+    console.error('[login] erro:', e.message);
     res.redirect('/?erro=login');
   }
 });
@@ -224,86 +131,144 @@ app.get('/auth/logout', (req, res) => {
   res.redirect('/');
 });
 
-// ---------- API ----------
+// ================= API PÚBLICA =================
 app.get('/api/me', (req, res) => {
   const user = req.session.user || null;
-  const entrou = req.session.entrou || null;
-  req.session.entrou = null; // mostra o aviso só uma vez
-  res.json({ user, admin: ehAdmin(user), entrou, convite: INVITE_URL || null });
+  const ehDono = ehAdmin(user);
+  const out = {
+    user,
+    admin: ehDono,
+    entrou: req.session.entrou || null,
+    motivo: ehDono ? req.session.motivo || null : null, // motivo técnico só pro dono
+    convite: cfg.INVITE_URL || null,
+  };
+  req.session.entrou = null;
+  req.session.motivo = null;
+  res.json(out);
 });
 
-app.get('/api/bots', (_req, res) => {
-  const lista = [...bots.values()].sort((a, b) => a.slot - b.slot).map(botPublico);
-  res.json({ bots: lista, ram: Math.round(process.memoryUsage().rss / 1024 / 1024) });
+app.get('/api/bots', (req, res) => {
+  const dono = ehAdmin(req.session.user);
+  const lista = [...B.bots.values()]
+    .sort((a, b) => a.slot - b.slot)
+    .filter((b) => dono || b.status !== 'desativado')
+    .map(B.publico);
+  res.json({ bots: lista, ram: dono ? Math.round(process.memoryUsage().rss / 1024 / 1024) : undefined });
 });
 
-const ehImagem = (s) => typeof s === 'string' && /^data:image\/(png|jpe?g|gif|webp);base64,/.test(s);
-
-app.patch('/api/bots/:slot', precisaAdmin, async (req, res) => {
-  const bot = bots.get(Number(req.params.slot));
-  if (!bot || bot.status !== 'online') return res.status(400).json({ erro: 'Esse bot não está online.' });
-
-  const { username, bio, avatar, banner } = req.body || {};
-  const corpoUser = {};
-  const avisos = [];
-
-  if (typeof username === 'string' && username.trim() && username.trim() !== bot.client.user.username) {
-    const nome = username.trim();
-    if (nome.length < 2 || nome.length > 32) return res.status(400).json({ erro: 'O nome precisa ter de 2 a 32 caracteres.' });
-    corpoUser.username = nome;
+// ================= API DO DONO =================
+function validarCampos(body) {
+  const c = {};
+  if (typeof body.username === 'string' && body.username.trim()) c.username = body.username;
+  if (typeof body.bio === 'string') c.bio = body.bio;
+  if (body.avatar !== undefined) {
+    if (!ehImagem(body.avatar)) throw new Error('Imagem de perfil inválida.');
+    c.avatar = body.avatar;
   }
-  if (avatar !== undefined) {
-    if (!ehImagem(avatar)) return res.status(400).json({ erro: 'Imagem de perfil inválida.' });
-    corpoUser.avatar = avatar;
+  if (body.banner !== undefined) {
+    if (body.banner !== null && !ehImagem(body.banner)) throw new Error('Banner inválido.');
+    c.banner = body.banner;
   }
-  if (banner !== undefined) {
-    if (banner !== null && !ehImagem(banner)) return res.status(400).json({ erro: 'Banner inválido.' });
-    corpoUser.banner = banner;
-  }
+  return c;
+}
 
-  try {
-    if (Object.keys(corpoUser).length) {
-      await bot.client.rest.patch(Routes.user(), { body: corpoUser });
+app.patch('/api/bots/:slot', admin, rota(async (req, res) => {
+  const bot = B.bots.get(Number(req.params.slot));
+  if (!B.online(bot)) throw new Error('Esse bot não está online.');
+  await B.editarBot(bot, validarCampos(req.body || {}));
+  res.json({ ok: true, bot: B.publico(bot) });
+}));
+
+app.post('/api/bots/massa', admin, rota(async (req, res) => {
+  const slots = (req.body?.slots || []).map(Number).filter((s) => B.online(B.bots.get(s)));
+  if (!slots.length) throw new Error('Nenhum bot online selecionado.');
+  const campos = validarCampos(req.body);
+  if (!Object.keys(campos).length) throw new Error('Nada pra alterar.');
+  const resultados = await B.editarVarios(slots, campos);
+  res.json({ resultados });
+}));
+
+app.post('/api/bots/:slot/ativo', admin, rota(async (req, res) => {
+  const slots = req.params.slot === 'massa' ? (req.body?.slots || []).map(Number) : [Number(req.params.slot)];
+  const ativo = !!req.body?.ativo;
+  const erros = [];
+  for (const s of slots) {
+    try {
+      await B.definirAtivo(s, ativo);
+    } catch (e) {
+      erros.push(`Bot ${s}: ${e.message}`);
     }
-    if (typeof bio === 'string' && bio !== bot.bio) {
-      if (bio.length > 400) return res.status(400).json({ erro: 'A bio pode ter no máximo 400 caracteres.' });
-      await bot.client.rest.patch(Routes.currentApplication(), { body: { description: bio } });
-    }
-  } catch (e) {
-    let msg = e.message || 'Erro desconhecido';
-    if (/username/i.test(msg) && /fast|rate|too many/i.test(msg)) msg = 'O Discord só deixa trocar o nome do bot 2 vezes por hora. Tente mais tarde.';
-    else if (/USERNAME_ALREADY_TAKEN|already taken/i.test(msg)) msg = 'Esse nome já está em uso.';
-    else if (/avatar/i.test(msg) && /fast|rate/i.test(msg)) msg = 'Você está trocando a foto rápido demais. Espere alguns minutos.';
-    return res.status(400).json({ erro: msg });
   }
+  if (erros.length && erros.length === slots.length) throw new Error(erros.join(' '));
+  res.json({ ok: true, erros });
+}));
 
-  await carregarPerfil(bot);
-  res.json({ ok: true, bot: botPublico(bot), avisos });
+// keys
+app.get('/api/admin/keys', admin, (_req, res) => {
+  const keys = Object.values(store.data.keys).sort((a, b) => b.criadaEm - a.criadaEm);
+  res.json({ keys });
 });
+
+app.post('/api/admin/keys', admin, rota((req, res) => {
+  res.json({ criadas: B.criarKeys(req.body || {}) });
+}));
+
+app.post('/api/admin/keys/:codigo/revogar', admin, rota((req, res) => {
+  const k = store.data.keys[req.params.codigo];
+  if (!k) throw new Error('Key não encontrada.');
+  k.revogada = !k.revogada;
+  store.salvar();
+  res.json({ ok: true, revogada: k.revogada });
+}));
+
+app.delete('/api/admin/keys/:codigo', admin, rota((req, res) => {
+  delete store.data.keys[req.params.codigo];
+  store.salvar();
+  res.json({ ok: true });
+}));
+
+// servidores
+app.get('/api/admin/servidores', admin, (_req, res) => res.json({ servidores: B.servidores(), tempoAtivar: cfg.TEMPO_ATIVAR }));
+
+app.post('/api/admin/servidores/:id/liberar', admin, rota((req, res) => {
+  if (!/^\d{15,25}$/.test(req.params.id)) throw new Error('ID de servidor inválido.');
+  B.liberarManual(req.params.id, req.body?.dias);
+  res.json({ ok: true });
+}));
+
+app.delete('/api/admin/servidores/:id/licenca', admin, rota(async (req, res) => {
+  await B.removerLicenca(req.params.id, !!req.body?.sair);
+  res.json({ ok: true });
+}));
+
+app.post('/api/admin/servidores/:id/sair', admin, rota(async (req, res) => {
+  if (req.params.id === cfg.GUILD_ID) throw new Error('Não dá pra tirar os bots do servidor oficial por aqui.');
+  delete store.data.licencas[req.params.id];
+  store.salvar();
+  await B.sairDeTodos(req.params.id);
+  res.json({ ok: true });
+}));
+
+app.get('/api/admin/diagnostico', admin, rota(async (_req, res) => res.json(await B.diagnostico())));
 
 app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
-app.listen(PORT, () => console.log(`BOTS STORE rodando em ${PUBLIC_URL}`));
+app.listen(cfg.PORT, () => console.log(`BOTS STORE rodando em ${cfg.PUBLIC_URL}`));
 
-// ================== MANTER ACORDADO ==================
+// ================= MANTER ACORDADO =================
 if (process.env.RENDER_EXTERNAL_URL) {
   setInterval(() => fetch(`${process.env.RENDER_EXTERNAL_URL}/health`).catch(() => {}), 10 * 60 * 1000);
 }
 setInterval(() => {
   const ram = Math.round(process.memoryUsage().rss / 1024 / 1024);
-  console.log(`[memória] ${ram} MB com ${bots.size} bots`);
+  const on = [...B.bots.values()].filter(B.online).length;
+  console.log(`[memória] ${ram} MB com ${on} bots online`);
 }, 5 * 60 * 1000);
 
-// ================== LIGA OS BOTS ==================
-(async () => {
-  if (!tokens.length) console.warn('Nenhum TOKEN_N configurado.');
-  for (const t of tokens) {
-    ligarBot(t);
-    await esperar(INTERVALO_LOGIN);
-  }
-})();
+B.iniciar().catch((e) => console.error('Erro ao iniciar bots:', e));
 
 process.on('SIGTERM', () => {
-  for (const b of bots.values()) b.client.destroy();
+  B.desligarTodos();
   process.exit(0);
 });
+process.on('unhandledRejection', (e) => console.error('[erro]', e?.message || e));

@@ -3,40 +3,50 @@
 Site + até ~15 bots do Discord rodando juntos num Web Service do Render.
 
 ## Arquivos
-- `index.js` — servidor (site, login com Discord, API e os bots)
-- `public/` — o site (`index.html`, `style.css`, `app.js`)
-- `public/logo.png` — **coloque sua logo aqui** (quadrada, PNG). Sem ela aparece "BS".
-- Cores do site: no começo do `public/style.css` (`--cor` e `--cor2`).
+- `index.js` — site, login com Discord e API
+- `bots.js` — bots, keys, licenças, /ativar, liga/desliga, edição
+- `store.js` — guarda keys e licenças (backup num canal do Discord)
+- `config.js` — lê as variáveis de ambiente
+- `public/` — o site. Coloque sua logo em `public/logo.png`.
 
 ## Variáveis de ambiente (Render → Environment)
 
 | Variável | O que é |
 |---|---|
 | `TOKEN_1` … `TOKEN_15` | Token de cada bot |
-| `CLIENT_ID` | ID da aplicação do **bot principal** (o mesmo do `TOKEN_1`, por exemplo) |
-| `CLIENT_SECRET` | Client Secret dessa mesma aplicação (aba OAuth2) |
-| `GUILD_ID` | ID do servidor pra onde as pessoas são puxadas |
-| `SESSION_SECRET` | Qualquer texto longo e aleatório (mantém o login depois de reiniciar) |
-| `ADMIN_USERNAMES` | Opcional. Padrão: `xxsamucaxx0470`. Separe vários com vírgula |
-| `ADMIN_IDS` | Opcional e mais seguro: seu ID do Discord |
-| `INVITE_URL` | Opcional. Link de convite do servidor (botão "Abrir servidor") |
-| `STATUS_TEXTO` | Opcional. Texto do "Jogando ..." |
-| `PUBLIC_URL` | Só se usar domínio próprio. No Render ele já pega sozinho |
+| `CLIENT_ID` | ID do aplicativo do BOT1 |
+| `CLIENT_SECRET` | Client Secret do BOT1 |
+| `GUILD_ID` | ID do seu servidor oficial |
+| `SESSION_SECRET` | Texto longo aleatório inventado por você |
+| `DATA_CHANNEL_ID` | **Novo.** ID de um canal privado onde o BOT1 salva as keys |
+| `ADMIN_IDS` | Opcional. Seu ID do Discord |
+| `ADMIN_USERNAMES` | Opcional. Padrão: `xxsamucaxx0470` |
+| `INVITE_URL` | Opcional. Convite do servidor |
+| `STATUS_TEXTO` | Opcional. "Jogando ..." |
+| `TEMPO_ATIVAR` | Opcional. Minutos pra usar /ativar antes dos bots saírem. Padrão: 10 |
+| `SERVIDORES_LIBERADOS` | Opcional. Outros servidores sempre liberados (IDs com vírgula) |
 
-## Configurar no Discord (Developer Portal)
-1. Na aplicação do **bot principal** → **OAuth2** → **Redirects**, adicione:
-   `https://SEU-SITE.onrender.com/auth/callback`
-2. Copie o **Client ID** e o **Client Secret** dessa aplicação pro Render.
-3. Esse bot principal precisa estar **dentro do servidor** do `GUILD_ID`, com a permissão
-   **Criar convite**, e o cargo dele acima dos cargos que ele vai dar.
-4. Os outros bots só precisam do token.
+## Canal de backup (DATA_CHANNEL_ID)
+O Render grátis apaga os arquivos quando reinicia. Por isso as keys ficam salvas no Discord:
+1. Crie um canal de texto privado, tipo `#backup-bots`, que só você e o BOT1 veem.
+2. O BOT1 precisa de: Ver canal, Enviar mensagens, Anexar arquivos, Ler histórico.
+3. Copie o ID do canal (botão direito → Copiar ID) e coloque em `DATA_CHANNEL_ID`.
+4. Não apague a mensagem "💾 Backup automático" que o bot manda lá.
+
+## Keys
+- No site, aba **Keys**: escolha duração (0 = permanente), quantos servidores podem usar e gere.
+- No servidor do cliente, alguém com "Gerenciar Servidor" usa `/ativar chave:BS-XXXX-XXXX-XXXX`.
+- Cada servidor só pode usar a mesma key 1 vez. Ativar outra key soma os dias.
+- Servidor sem licença: o bot avisa e sai depois de `TEMPO_ATIVAR` minutos.
+- Quando a licença acaba, todos os bots saem do servidor.
+- `/licenca` mostra até quando o servidor está liberado.
+
+## Erro "não conseguimos te colocar no servidor"
+Abra a aba **Configuração** logado como dono: ela mostra exatamente o que está faltando.
+O mais comum: o BOT1 não está no servidor ou o cargo dele não tem **Criar convite**.
 
 ## Render
 - Build command: `npm install`
 - Start command: `npm start`
-- Cadastre `https://SEU-SITE.onrender.com/health` no UptimeRobot (a cada 5 min) pro site não dormir.
-
-## Limites do Discord
-- Nome do bot (@): no máximo 2 trocas por hora.
-- Bio: até 400 caracteres.
-- Foto e banner: PNG, JPG, GIF ou WEBP.
+- Health Check Path: `/health`
+- UptimeRobot em `https://SEU-SITE.onrender.com/health` a cada 5 min.
