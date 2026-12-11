@@ -90,13 +90,23 @@ app.get('/auth/callback', async (req, res) => {
     else if (!B.online(p)) motivo = 'O bot principal está offline.';
     else if (p.id !== cfg.CLIENT_ID) motivo = 'O CLIENT_ID não é da mesma aplicação de nenhum bot. Use o ID do aplicativo do BOT1.';
     else {
+      const membroId = B.cargoMembro(p.client.guilds.cache.get(cfg.GUILD_ID));
       const r = await fetch(`${cfg.API}/guilds/${cfg.GUILD_ID}/members/${user.id}`, {
         method: 'PUT',
         headers: { Authorization: `Bot ${p.client.token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ access_token: tokenData.access_token }),
+        body: JSON.stringify({ access_token: tokenData.access_token, ...(membroId ? { roles: [membroId] } : {}) }),
       });
       if (r.status === 201) entrou = 'entrou';
-      else if (r.status === 204) entrou = 'ja_estava';
+      else if (r.status === 204) {
+        entrou = 'ja_estava';
+        // já estava no servidor: dá o cargo MEMBRO (verificação pelo site)
+        if (membroId) {
+          await fetch(`${cfg.API}/guilds/${cfg.GUILD_ID}/members/${user.id}/roles/${membroId}`, {
+            method: 'PUT',
+            headers: { Authorization: `Bot ${p.client.token}`, 'X-Audit-Log-Reason': 'Verificado pelo site' },
+          }).catch(() => {});
+        }
+      }
       else {
         entrou = 'falhou';
         const corpo = await r.json().catch(() => ({}));

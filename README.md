@@ -50,3 +50,14 @@ O mais comum: o BOT1 não está no servidor ou o cargo dele não tem **Criar con
 - Start command: `npm start`
 - Health Check Path: `/health`
 - UptimeRobot em `https://SEU-SITE.onrender.com/health` a cada 5 min.
+
+## /ligar (monta o servidor)
+Só no BOT1. Antes: dê **Administrador** pro cargo do BOT1 e arraste ele pro **topo** da lista de cargos.
+- Cria os cargos que faltam e ajusta as permissões (CEO, SUB-CEO, DESENVOLVIMENTO, GERENCIA, MODERADORES, SUPERVISORES, ADMINISTRADORES, CLIENTE BOT GRÁTIS/PAGO, MEMBRO, PERM KEY/BAN/CARGO/MOD e os separadores).
+- Não mexe nos cargos dos bots (BOT1, BOT2…), mas coloca ~~~BOTS DISPONÍVEIS~~~ em todos.
+- Cria as categorias INFORMAÇÕES, COMUNIDADE, LOJA, SUPORTE, CLIENTES, VOZ, STAFF e DESENVOLVIMENTO.
+- Quem entra pelo site ganha o cargo MEMBRO e vê a comunidade. Quem não tem MEMBRO só vê INFORMAÇÕES.
+- Pode rodar de novo: só cria o que falta.
+
+## /gerarkey
+Quem tem **PERM KEY 🔑** (ou CEO, SUB-CEO, DESENVOLVIMENTO, GERENCIA) gera keys direto no Discord.

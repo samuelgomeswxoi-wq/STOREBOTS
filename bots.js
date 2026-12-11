@@ -13,6 +13,7 @@ const {
 } = require('discord.js');
 const cfg = require('./config');
 const store = require('./store');
+const setup = require('./setup');
 
 const bots = new Map(); // slot -> { slot, token, id, client, status, bio }
 const pendentes = new Map(); // `${slot}:${guildId}` -> { timer, guildId, nome, slot, ate }
@@ -86,9 +87,43 @@ const COMANDOS = [
   },
 ];
 
+// só no bot principal
+const COMANDOS_PRINCIPAL = [
+  {
+    name: 'ligar',
+    description: 'Monta o servidor da BOTS STORE: cargos, categorias, canais e permissões',
+    dm_permission: false,
+    default_member_permissions: String(PermissionFlagsBits.Administrator),
+  },
+  {
+    name: 'gerarkey',
+    description: 'Gera uma key da BOTS STORE (precisa do cargo PERM KEY)',
+    dm_permission: false,
+    options: [
+      { type: 4, name: 'dias', description: 'Duração em dias (0 = permanente)', required: true, min_value: 0, max_value: 3650 },
+      { type: 4, name: 'usos', description: 'Em quantos servidores pode ser usada (padrão 1)', required: false, min_value: 1, max_value: 100 },
+      { type: 3, name: 'nota', description: 'Observação (ex: nome do cliente)', required: false, max_length: 100 },
+    ],
+  },
+];
+
+const ehDonoDiscord = (user) => cfg.ADMIN_IDS.includes(user.id) || cfg.ADMIN_USERNAMES.includes(String(user.username).toLowerCase());
+
+function idsCargosDoMembro(member) {
+  if (!member) return [];
+  if (Array.isArray(member.roles)) return member.roles;
+  return member._roles || member.roles?.cache?.map((r) => r.id) || [];
+}
+
+function cargoMembro(guild) {
+  const def = setup.CARGOS.find((c) => c.k === 'membro');
+  return guild ? setup.acharCargo(guild, def)?.id || null : null;
+}
+
 async function registrarComandos(bot) {
   try {
-    await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body: COMANDOS });
+    const body = bot === principal() ? [...COMANDOS, ...COMANDOS_PRINCIPAL] : COMANDOS;
+    await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body });
   } catch (e) {
     console.error(`[bot ${bot.slot}] não registrei os comandos: ${e.message}`);
   }
@@ -348,6 +383,57 @@ async function tratarComando(bot, i) {
     return i.reply(r.ok ? { content: r.msg } : { content: r.msg, flags: MessageFlags.Ephemeral });
   }
 
+  if (i.commandName === 'ligar' && bot === principal()) {
+    const ehDonoServidor = i.guild?.ownerId === i.user.id;
+    if (!ehDonoDiscord(i.user) && !ehDonoServidor)
+      return i.reply({ content: 'Só o dono da BOTS STORE ou o dono do servidor pode usar /ligar.', flags: MessageFlags.Ephemeral });
+    if (!autorizado(i.guildId)) return i.reply({ content: 'Esse servidor não está liberado.', flags: MessageFlags.Ephemeral });
+
+    await i.deferReply({ flags: MessageFlags.Ephemeral });
+    try {
+      const guild = i.guild;
+      const me = guild.members.me || (await guild.members.fetchMe());
+      const lojaIds = [...bots.values()].filter((b) => online(b) && b.client.guilds.cache.has(guild.id)).map((b) => b.client.user.id);
+      const r = await setup.montarServidor(guild, me, lojaIds, (txt) => i.editReply(`⏳ ${txt}`).catch(() => {}));
+      const linhas = [
+        '✅ **Servidor montado!**',
+        `**Cargos:** ${r.cargosCriados.length} criados, ${r.cargosAtualizados} com permissões ajustadas.`,
+        r.cargosCriados.length ? `↳ Criados: ${r.cargosCriados.join(', ')}` : null,
+        `**Canais:** ${r.canaisCriados.length} criados, ${r.canaisAtualizados} ajustados.`,
+        `O cargo **~~~BOTS DISPONÍVEIS~~~** foi colocado em ${lojaIds.length} bots.`,
+        r.avisos.length ? `\n⚠️ **Avisos:**\n${r.avisos.slice(0, 10).map((a) => `• ${a}`).join('\n')}` : null,
+      ].filter(Boolean);
+      await i.editReply(linhas.join('\n').slice(0, 1990));
+    } catch (e) {
+      await i.editReply(`❌ ${e.message}`.slice(0, 1990));
+    }
+    return;
+  }
+
+  if (i.commandName === 'gerarkey' && bot === principal()) {
+    const defKey = setup.CARGOS.find((c) => c.k === 'permkey');
+    const altos = setup.CARGOS.filter((c) => ['ceo', 'subceo', 'dev', 'gerencia'].includes(c.k));
+    const cargos = idsCargosDoMembro(i.member);
+    const tem = (def) => {
+      const r = i.guild && setup.acharCargo(i.guild, def);
+      return r && cargos.includes(r.id);
+    };
+    if (!ehDonoDiscord(i.user) && !tem(defKey) && !altos.some(tem))
+      return i.reply({ content: 'Você precisa do cargo **PERM KEY 🔑** pra gerar keys.', flags: MessageFlags.Ephemeral });
+
+    const [k] = criarKeys({
+      dias: i.options.getInteger('dias', true),
+      usos: i.options.getInteger('usos') || 1,
+      quantidade: 1,
+      nota: i.options.getString('nota') || `por ${i.user.username}`,
+    });
+    const dur = k.dias ? `${k.dias} dia${k.dias > 1 ? 's' : ''}` : 'permanente';
+    return i.reply({
+      content: `🔑 **Key gerada:** \`${k.codigo}\`\nDuração: **${dur}** · Usos: **${k.maxUsos}**\nO cliente ativa com \`/ativar chave:${k.codigo}\``,
+      flags: MessageFlags.Ephemeral,
+    });
+  }
+
   if (i.commandName === 'licenca') {
     let txt;
     if (i.guildId === cfg.GUILD_ID || cfg.SERVIDORES_LIBERADOS.includes(i.guildId)) txt = '⭐ Este é um servidor oficial: os bots ficam aqui para sempre.';
@@ -577,4 +663,5 @@ module.exports = {
   removerLicenca,
   sairDeTodos,
   ativarChave,
+  cargoMembro,
 };
