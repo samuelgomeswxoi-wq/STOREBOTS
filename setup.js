@@ -66,6 +66,11 @@ const ESTRUTURA = [
     ],
   },
   {
+    categoria: '👋 BEM-VINDOS',
+    acesso: 'publico-leitura',
+    canais: [{ nome: '👋・entrada' }, { nome: '🚪・saída' }, { nome: '🎟️・convites', msg: 'convites' }],
+  },
+  {
     categoria: '💬 COMUNIDADE',
     acesso: 'membro',
     canais: [{ nome: '💬・chat-geral' }, { nome: '📸・mídia' }, { nome: '🤖・comandos' }, { nome: '💡・sugestões' }],
@@ -257,6 +262,20 @@ function mensagem(tipo) {
     };
   }
   if (tipo === 'ticket') return require('./comunidade').painelTicket();
+  if (tipo === 'convites') {
+    return {
+      embeds: [
+        new EmbedBuilder()
+          .setColor(COR)
+          .setTitle('🎟️ Convites')
+          .setDescription(
+            'Convide seus amigos com o seu link de convite e suba no ranking!\n\n' +
+              '`/convites` — quantos você tem\n`/rankingconvites` — top 10\n`/meta ver` — meta atual e prêmio\n\n' +
+              '_Quem sai do servidor desconta. Contas com menos de 3 dias não contam pra meta._'
+          ),
+      ],
+    };
+  }
   if (tipo === 'bots') {
     return {
       embeds: [

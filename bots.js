@@ -10,11 +10,13 @@ const {
   PermissionFlagsBits,
   ChannelType,
   MessageFlags,
+  Partials,
 } = require('discord.js');
 const cfg = require('./config');
 const store = require('./store');
 const setup = require('./setup');
 const comunidade = require('./comunidade');
+const membros = require('./membros');
 
 const bots = new Map(); // slot -> { slot, token, id, client, status, bio }
 const pendentes = new Map(); // `${slot}:${guildId}` -> { timer, guildId, nome, slot, ate }
@@ -57,9 +59,12 @@ function traduzirErro(e) {
 }
 
 // ---------------- cliente ----------------
-function criarCliente() {
+function criarCliente(extra = false) {
   return new Client({
-    intents: [GatewayIntentBits.Guilds],
+    intents: extra
+      ? [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildInvites]
+      : [GatewayIntentBits.Guilds],
+    partials: extra ? [Partials.GuildMember, Partials.User] : [],
     makeCache: Options.cacheWithLimits({
       ...Options.DefaultMakeCacheSettings,
       MessageManager: 0,
@@ -128,7 +133,7 @@ function cargoMembro(guild) {
 
 async function registrarComandos(bot) {
   try {
-    const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS] : COMANDOS;
+    const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS] : COMANDOS;
     await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body });
   } catch (e) {
     console.error(`[bot ${bot.slot}] não registrei os comandos: ${e.message}`);
@@ -158,7 +163,8 @@ async function carregarPerfil(bot) {
 
 async function ligar(bot) {
   if (bot.client) return;
-  const client = criarCliente();
+  const extra = bot === botComandos() && !bot.semMembros;
+  const client = criarCliente(extra);
   bot.client = client;
   bot.status = 'conectando';
 
@@ -174,6 +180,14 @@ async function ligar(bot) {
     for (const g of client.guilds.cache.values()) verificarServidor(bot, g, false);
   });
   client.on('guildCreate', (g) => atual() && verificarServidor(bot, g, true));
+  if (extra) {
+    const ctxM = { principal };
+    client.once('clientReady', () => { for (const g of client.guilds.cache.values()) membros.carregarConvites(g); });
+    client.on('guildMemberAdd', (m) => atual() && membros.entrou(m, ctxM).catch((e) => console.error('[entrada]', e.message)));
+    client.on('guildMemberRemove', (m) => atual() && membros.saiu(m, ctxM).catch((e) => console.error('[saída]', e.message)));
+    client.on('inviteCreate', (inv) => atual() && membros.carregarConvites(inv.guild));
+    client.on('inviteDelete', (inv) => atual() && setTimeout(() => membros.carregarConvites(inv.guild), 3000));
+  }
   client.on('guildDelete', (g) => limparPendente(bot.slot, g.id));
   client.on('interactionCreate', (i) => atual() && tratarComando(bot, i).catch((e) => console.error(`[bot ${bot.slot}] comando: ${e.message}`)));
   client.on('shardDisconnect', () => atual() && (bot.status = 'offline'));
@@ -190,6 +204,11 @@ async function ligar(bot) {
       bot.status = 'token inválido';
       console.error(`[bot ${bot.slot}] token inválido.`);
       return;
+    }
+    if (extra && /disallowed intents|DisallowedIntents|privileged intent|4014/i.test(`${e.code} ${e.message}`)) {
+      bot.semMembros = true;
+      console.error(`[bot ${bot.slot || 'OFICIAL'}] "Server Members Intent" está desligada no Developer Portal. Ligando sem entrada/saída/convites.`);
+      return ligar(bot);
     }
     bot.status = 'erro';
     console.error(`[bot ${bot.slot}] falha no login: ${e.message}. Tentando em 60s.`);
@@ -386,6 +405,7 @@ async function tratarComando(bot, i) {
   if (bot === botComandos()) {
     if ((i.isButton() || i.isModalSubmit()) && /^(tk|pl):/.test(i.customId)) return comunidade.componente(i, ctx);
     if (i.isChatInputCommand() && comunidade.NOMES.has(i.commandName)) return comunidade.comando(i, ctx);
+    if (i.isChatInputCommand() && membros.NOMES.has(i.commandName)) return membros.comando(i, ctx);
   }
   if (!i.isChatInputCommand()) return;
 
@@ -567,6 +587,8 @@ async function diagnostico() {
     p ? (p.id === cfg.CLIENT_ID ? `TOKEN_${p.slot}` : `Nenhum TOKEN é da aplicação ${cfg.CLIENT_ID}. Use o ID do aplicativo do BOT1.`) : 'Nenhum token configurado.');
   add(online(p), 'Bot principal online', online(p) ? p.client.user.tag : `Status: ${p?.status || '-'}`);
   const bc = botComandos();
+  if (online(bc) || bc?.semMembros) add(!bc.semMembros, 'Entrada, saída e convites',
+    bc.semMembros ? `Ligue "Server Members Intent" no Developer Portal do ${bc.client?.user?.username || 'bot dos comandos'} (aba Bot → Privileged Gateway Intents) e reinicie o site.` : 'OK');
   add(online(bc), 'Bot dos comandos (/ligar, tickets, /plano…)', online(bc) ? `${bc.client.user.tag} (TOKEN_${bc.slot})${cfg.BOT_COMANDOS && !bots.get(cfg.BOT_COMANDOS) ? ` · BOT_COMANDOS=${cfg.BOT_COMANDOS} não existe, usando o principal` : ''}` : `Status: ${bc?.status || '-'}`);
   add(!!cfg.GUILD_ID, 'GUILD_ID configurado', cfg.GUILD_ID || 'Falta a variável GUILD_ID.');
 

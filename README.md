@@ -78,3 +78,14 @@ Quem tem **PERM KEY 🔑** (ou CEO, SUB-CEO, DESENVOLVIMENTO, GERENCIA) gera key
 Painel em #abrir-ticket (Comprar, Suporte, Dúvida). O ticket abre em 🎫 TICKETS só pra pessoa e a staff.
 Staff clica **Assumir**. Ao **Fechar**, o cliente avalia de 1 a 5 ⭐ com comentário, e a avaliação vai pra #avaliações com o @ do cliente e do atendente.
 O botão **Comprar** dos planos também abre ticket já com o nome do plano.
+
+## Entrada, saída e convites
+**Obrigatório:** no Developer Portal do bot base (oficial) → aba **Bot** → ligue **Server Members Intent** e salve. Depois reinicie o site.
+- `/ligar` cria a categoria 👋 BEM-VINDOS com #entrada, #saída e #convites.
+- #entrada: logo do servidor, banner do bot base, foto, nome, ID, data de entrada, conta criada e quem convidou.
+- #saída: mesma coisa quando alguém sai.
+- `/convites`, `/rankingconvites`, `/meta definir|ver|cancelar`. Quem bater a meta primeiro: você recebe DM e ping no #logs.
+- Quem sai desconta; contas com menos de 3 dias não contam pra meta.
+
+## /bk
+Bloqueia o canal atual na hora. Use /bk de novo no mesmo canal pra desbloquear.

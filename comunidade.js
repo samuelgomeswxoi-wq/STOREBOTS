@@ -50,6 +50,12 @@ const COMANDOS = [
     ],
   },
   {
+    name: 'bk',
+    description: 'Bloqueia este canal na hora (use de novo pra desbloquear)',
+    dm_permission: false,
+    default_member_permissions: String(P.ManageChannels),
+  },
+  {
     name: 'desbloquear',
     description: 'Desbloqueia um canal bloqueado com /bloquear',
     dm_permission: false,
@@ -385,8 +391,8 @@ const TRAVAR = ['SendMessages', 'SendMessagesInThreads', 'CreatePublicThreads', 
 const objTravar = (valor) => Object.fromEntries(TRAVAR.map((k) => [k, valor]));
 
 async function bloquear(i, ctx) {
-  const ch = i.options.getChannel('canal') || i.channel;
-  const motivo = i.options.getString('motivo');
+  const ch = i.options.getChannel?.('canal') || i.channel;
+  const motivo = i.options.getString?.('motivo') || null;
   store.data.bloqueios = store.data.bloqueios || {};
   if (store.data.bloqueios[ch.id]) return i.reply({ content: `${ch} já está bloqueado.`, flags: EF });
   await i.deferReply({ flags: EF });
@@ -415,7 +421,7 @@ async function bloquear(i, ctx) {
 }
 
 async function desbloquear(i) {
-  const ch = i.options.getChannel('canal') || i.channel;
+  const ch = i.options.getChannel?.('canal') || i.channel;
   const antes = store.data.bloqueios?.[ch.id];
   if (!antes) return i.reply({ content: `${ch} não foi bloqueado pelo /bloquear.`, flags: EF });
   await i.deferReply({ flags: EF });
@@ -512,6 +518,8 @@ async function comando(i, ctx) {
       return bloquear(i, ctx);
     case 'desbloquear':
       return desbloquear(i, ctx);
+    case 'bk':
+      return store.data.bloqueios?.[i.channel.id] ? desbloquear(i, ctx) : bloquear(i, ctx);
     case 'leitura':
       return leitura(i, ctx);
   }
