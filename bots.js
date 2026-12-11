@@ -14,6 +14,7 @@ const {
 const cfg = require('./config');
 const store = require('./store');
 const setup = require('./setup');
+const comunidade = require('./comunidade');
 
 const bots = new Map(); // slot -> { slot, token, id, client, status, bio }
 const pendentes = new Map(); // `${slot}:${guildId}` -> { timer, guildId, nome, slot, ate }
@@ -32,6 +33,11 @@ function idDoToken(token) {
 function principal() {
   const lista = [...bots.values()].sort((a, b) => a.slot - b.slot);
   return lista.find((b) => b.id && b.id === cfg.CLIENT_ID) || lista[0] || null;
+}
+
+// bot que fica com os comandos gerais
+function botComandos() {
+  return (cfg.BOT_COMANDOS && bots.get(cfg.BOT_COMANDOS)) || principal();
 }
 
 function online(bot) {
@@ -122,7 +128,7 @@ function cargoMembro(guild) {
 
 async function registrarComandos(bot) {
   try {
-    const body = bot === principal() ? [...COMANDOS, ...COMANDOS_PRINCIPAL] : COMANDOS;
+    const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS] : COMANDOS;
     await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body });
   } catch (e) {
     console.error(`[bot ${bot.slot}] não registrei os comandos: ${e.message}`);
@@ -205,6 +211,7 @@ async function definirAtivo(slot, ativo) {
   const bot = bots.get(slot);
   if (!bot) throw new Error('Bot não encontrado.');
   if (!ativo && bot === principal()) throw new Error('O bot principal (do login) não pode ser desativado.');
+  if (!ativo && bot === botComandos()) throw new Error('O bot dos comandos não pode ser desativado. Troque o BOT_COMANDOS antes.');
   const lista = new Set(store.data.desativados);
   if (ativo) {
     lista.delete(slot);
@@ -374,7 +381,13 @@ async function removerLicenca(guildId, sair) {
 }
 
 async function tratarComando(bot, i) {
-  if (!i.isChatInputCommand() || !i.guildId) return;
+  if (!i.guildId) return;
+  const ctx = { ehDonoDiscord };
+  if (bot === botComandos()) {
+    if ((i.isButton() || i.isModalSubmit()) && /^(tk|pl):/.test(i.customId)) return comunidade.componente(i, ctx);
+    if (i.isChatInputCommand() && comunidade.NOMES.has(i.commandName)) return comunidade.comando(i, ctx);
+  }
+  if (!i.isChatInputCommand()) return;
 
   if (i.commandName === 'ativar') {
     if (!i.memberPermissions?.has(PermissionFlagsBits.ManageGuild))
@@ -383,7 +396,7 @@ async function tratarComando(bot, i) {
     return i.reply(r.ok ? { content: r.msg } : { content: r.msg, flags: MessageFlags.Ephemeral });
   }
 
-  if (i.commandName === 'ligar' && bot === principal()) {
+  if (i.commandName === 'ligar' && bot === botComandos()) {
     const ehDonoServidor = i.guild?.ownerId === i.user.id;
     if (!ehDonoDiscord(i.user) && !ehDonoServidor)
       return i.reply({ content: 'Só o dono da BOTS STORE ou o dono do servidor pode usar /ligar.', flags: MessageFlags.Ephemeral });
@@ -394,7 +407,8 @@ async function tratarComando(bot, i) {
       const guild = i.guild;
       const me = guild.members.me || (await guild.members.fetchMe());
       const lojaIds = [...bots.values()].filter((b) => online(b) && b.client.guilds.cache.has(guild.id)).map((b) => b.client.user.id);
-      const r = await setup.montarServidor(guild, me, lojaIds, (txt) => i.editReply(`⏳ ${txt}`).catch(() => {}));
+      const r = await setup.montarServidor(guild, me, lojaIds, (txt) => i.editReply(`⏳ ${txt}`).catch(() => {}), principal()?.id);
+      await comunidade.reaplicarLeitura(guild).catch(() => {});
       const linhas = [
         '✅ **Servidor montado!**',
         `**Cargos:** ${r.cargosCriados.length} criados, ${r.cargosAtualizados} com permissões ajustadas.`,
@@ -410,7 +424,7 @@ async function tratarComando(bot, i) {
     return;
   }
 
-  if (i.commandName === 'gerarkey' && bot === principal()) {
+  if (i.commandName === 'gerarkey' && bot === botComandos()) {
     const defKey = setup.CARGOS.find((c) => c.k === 'permkey');
     const altos = setup.CARGOS.filter((c) => ['ceo', 'subceo', 'dev', 'gerencia'].includes(c.k));
     const cargos = idsCargosDoMembro(i.member);
@@ -497,6 +511,7 @@ function publico(bot) {
     slot: bot.slot,
     status: bot.status,
     principal: bot === principal(),
+    comandos: bot === botComandos(),
     id: c?.user.id || p.id || bot.id,
     username: c?.user.username || p.username || `Bot ${bot.slot}`,
     avatar: c ? c.user.displayAvatarURL({ size: 256, extension: 'png' }) : p.avatar || null,
@@ -550,6 +565,8 @@ async function diagnostico() {
   add(!!p && p.id === cfg.CLIENT_ID, 'Bot principal é da mesma aplicação do CLIENT_ID',
     p ? (p.id === cfg.CLIENT_ID ? `TOKEN_${p.slot}` : `Nenhum TOKEN é da aplicação ${cfg.CLIENT_ID}. Use o ID do aplicativo do BOT1.`) : 'Nenhum token configurado.');
   add(online(p), 'Bot principal online', online(p) ? p.client.user.tag : `Status: ${p?.status || '-'}`);
+  const bc = botComandos();
+  add(online(bc), 'Bot dos comandos (/ligar, tickets, /plano…)', online(bc) ? `${bc.client.user.tag} (TOKEN_${bc.slot})${cfg.BOT_COMANDOS && !bots.get(cfg.BOT_COMANDOS) ? ` · BOT_COMANDOS=${cfg.BOT_COMANDOS} não existe, usando o principal` : ''}` : `Status: ${bc?.status || '-'}`);
   add(!!cfg.GUILD_ID, 'GUILD_ID configurado', cfg.GUILD_ID || 'Falta a variável GUILD_ID.');
 
   let guild = null;
@@ -664,4 +681,5 @@ module.exports = {
   sairDeTodos,
   ativarChave,
   cargoMembro,
+  botComandos,
 };

@@ -117,7 +117,7 @@ function desenharBots() {
       const botoes = eu.admin
         ? `<div class="card-botoes">
             <button class="btn btn-sec btn-mini" data-editar="${b.slot}" ${b.status !== 'online' ? 'disabled' : ''}>Editar</button>
-            ${b.principal ? '' : desativado
+            ${b.principal || b.comandos ? '' : desativado
               ? `<button class="btn btn-sec btn-mini" data-ligar="${b.slot}">Ligar</button>`
               : `<button class="btn btn-perigo btn-mini" data-desligar="${b.slot}">Desativar</button>`}
           </div>`
@@ -125,7 +125,7 @@ function desenharBots() {
       return `
       <article class="card ${selecionados.has(b.slot) ? 'selecionado' : ''} ${desativado ? 'desativado' : ''}">
         ${eu.admin ? `<label class="card-sel"><input type="checkbox" data-sel="${b.slot}" ${selecionados.has(b.slot) ? 'checked' : ''} /></label>` : ''}
-        ${eu.admin && b.principal ? '<span class="tag-principal">PRINCIPAL</span>' : ''}
+        ${eu.admin && (b.principal || b.comandos) ? `<span class="tag-principal">${b.principal && b.comandos ? 'PRINCIPAL · COMANDOS' : b.principal ? 'PRINCIPAL' : 'COMANDOS'}</span>` : ''}
         <div class="card-banner" ${banner}></div>
         <div class="card-corpo">
           <div class="card-avatar-wrap">
@@ -156,7 +156,7 @@ function atualizarBarra() {
   $('#sel-todos').checked = n > 0 && n === listaBots.length;
   $('#btn-editar-massa').disabled = !listaBots.some((b) => selecionados.has(b.slot) && b.status === 'online');
   $('#btn-ligar-massa').disabled = !listaBots.some((b) => selecionados.has(b.slot) && b.status === 'desativado');
-  $('#btn-desligar-massa').disabled = !listaBots.some((b) => selecionados.has(b.slot) && b.status !== 'desativado' && !b.principal);
+  $('#btn-desligar-massa').disabled = !listaBots.some((b) => selecionados.has(b.slot) && b.status !== 'desativado' && !b.principal && !b.comandos);
 }
 
 $('#grade').addEventListener('change', (e) => {
@@ -204,7 +204,7 @@ $('#btn-ligar-massa').addEventListener('click', (e) => {
   mudarAtivo(slots, true, e.target);
 });
 $('#btn-desligar-massa').addEventListener('click', (e) => {
-  const slots = listaBots.filter((b) => selecionados.has(b.slot) && b.status !== 'desativado' && !b.principal).map((b) => b.slot);
+  const slots = listaBots.filter((b) => selecionados.has(b.slot) && b.status !== 'desativado' && !b.principal && !b.comandos).map((b) => b.slot);
   if (confirm(`Desativar ${slots.length} bot(s)?`)) mudarAtivo(slots, false, e.target);
 });
 $('#btn-editar-massa').addEventListener('click', () => {

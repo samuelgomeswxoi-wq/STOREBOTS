@@ -29,4 +29,6 @@ module.exports = {
   TEMPO_ATIVAR: Number(process.env.TEMPO_ATIVAR) || 10,
   // servidores sempre liberados além do GUILD_ID (IDs separados por vírgula)
   SERVIDORES_LIBERADOS: lista(process.env.SERVIDORES_LIBERADOS),
+  // número do TOKEN do bot que fica com os comandos gerais (/ligar, tickets, /plano…). Padrão: o principal
+  BOT_COMANDOS: Number(String(process.env.BOT_COMANDOS || '').replace(/\D/g, '')) || 0,
 };

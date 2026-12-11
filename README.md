@@ -24,6 +24,7 @@ Site + até ~15 bots do Discord rodando juntos num Web Service do Render.
 | `INVITE_URL` | Opcional. Convite do servidor |
 | `STATUS_TEXTO` | Opcional. "Jogando ..." |
 | `TEMPO_ATIVAR` | Opcional. Minutos pra usar /ativar antes dos bots saírem. Padrão: 10 |
+| `BOT_COMANDOS` | Opcional. Número do bot que fica com os comandos gerais (ex: `2` = TOKEN_2). Padrão: o principal |
 | `SERVIDORES_LIBERADOS` | Opcional. Outros servidores sempre liberados (IDs com vírgula) |
 
 ## Canal de backup (DATA_CHANNEL_ID)
@@ -61,3 +62,18 @@ Só no BOT1. Antes: dê **Administrador** pro cargo do BOT1 e arraste ele pro **
 
 ## /gerarkey
 Quem tem **PERM KEY 🔑** (ou CEO, SUB-CEO, DESENVOLVIMENTO, GERENCIA) gera keys direto no Discord.
+
+## Comandos da comunidade (no bot do BOT_COMANDOS)
+| Comando | O que faz | Quem usa |
+|---|---|---|
+| `/ligar` | Monta cargos, categorias e canais | Dono |
+| `/gerarkey` | Gera key | PERM KEY 🔑 e cargos altos |
+| `/plano` | Posta plano com imagem, preço, descrição, benefícios e @cargo | Gerenciar canais |
+| `/painelticket` | Posta o painel de ticket no canal atual | Gerenciar canais |
+| `/bloquear` `/desbloquear` | Canal só leitura pra todos (menos staff) | Gerenciar canais |
+| `/leitura adicionar/remover/lista` | Pessoa específica só vê, não escreve | Castigar membros |
+
+### Tickets
+Painel em #abrir-ticket (Comprar, Suporte, Dúvida). O ticket abre em 🎫 TICKETS só pra pessoa e a staff.
+Staff clica **Assumir**. Ao **Fechar**, o cliente avalia de 1 a 5 ⭐ com comentário, e a avaliação vai pra #avaliações com o @ do cliente e do atendente.
+O botão **Comprar** dos planos também abre ticket já com o nome do plano.

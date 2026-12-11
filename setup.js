@@ -73,12 +73,17 @@ const ESTRUTURA = [
   {
     categoria: '🛒 LOJA',
     acesso: 'membro-leitura',
-    canais: [{ nome: '🛒・planos' }, { nome: '🔑・como-ativar', msg: 'ativar' }, { nome: '⭐・avaliações', acesso: 'membro' }],
+    canais: [{ nome: '🛒・planos' }, { nome: '🔑・como-ativar', msg: 'ativar' }, { nome: '⭐・avaliações' }],
   },
   {
     categoria: '🎫 SUPORTE',
     acesso: 'membro',
-    canais: [{ nome: '❓・dúvidas' }, { nome: '🐛・reportar-bug' }],
+    canais: [{ nome: '🎫・abrir-ticket', acesso: 'membro-leitura', msg: 'ticket' }, { nome: '❓・dúvidas' }, { nome: '🐛・reportar-bug' }],
+  },
+  {
+    categoria: '🎫 TICKETS',
+    acesso: 'staff',
+    canais: [],
   },
   {
     categoria: '💎 CLIENTES',
@@ -111,10 +116,10 @@ const ESTRUTURA = [
   },
 ];
 
-function overwrites(guild, ids, acesso, meId, ehBackup) {
+function overwrites(guild, ids, acesso, meId, ehBackup, backupBotId) {
   const everyone = guild.roles.everyone.id;
   const o = [];
-  const add = (id, allow = [], deny = []) => id && o.push({ id, allow, deny });
+  const add = (id, allow = [], deny = [], type = 0) => id && o.push({ id, type, allow, deny });
   const staff = (extra = []) => STAFF.forEach((k) => add(ids[k], [...LER, ...FALAR, ...extra]));
 
   switch (acesso) {
@@ -168,11 +173,12 @@ function overwrites(guild, ids, acesso, meId, ehBackup) {
       ALTA.forEach((k) => add(ids[k], [...LER, ...FALAR]));
       break;
   }
-  if (ehBackup || acesso === 'alta' || acesso === 'staff' || acesso === 'keys') add(meId, [...LER, P.SendMessages, P.AttachFiles]);
+  if (ehBackup || acesso === 'alta' || acesso === 'staff' || acesso === 'keys') add(meId, [...LER, P.SendMessages, P.AttachFiles, P.ManageChannels], [], 1);
+  if (ehBackup && backupBotId && backupBotId !== meId) add(backupBotId, [...LER, P.SendMessages, P.AttachFiles], [], 1);
   // junta overwrites repetidos do mesmo id
   const m = new Map();
   for (const x of o) {
-    const y = m.get(x.id) || { id: x.id, allow: [], deny: [] };
+    const y = m.get(x.id) || { id: x.id, type: x.type, allow: [], deny: [] };
     y.allow.push(...x.allow);
     y.deny.push(...x.deny);
     m.set(x.id, y);
@@ -250,6 +256,7 @@ function mensagem(tipo) {
       ],
     };
   }
+  if (tipo === 'ticket') return require('./comunidade').painelTicket();
   if (tipo === 'bots') {
     return {
       embeds: [
@@ -265,7 +272,7 @@ function mensagem(tipo) {
 }
 
 // ---------------- montar ----------------
-async function montarServidor(guild, me, botsDaLoja, progresso = () => {}) {
+async function montarServidor(guild, me, botsDaLoja, progresso = () => {}, backupBotId = null) {
   const rel = { cargosCriados: [], cargosAtualizados: 0, canaisCriados: [], canaisAtualizados: 0, avisos: [] };
 
   if (!me.permissions.has(P.Administrator)) {
@@ -336,7 +343,7 @@ async function montarServidor(guild, me, botsDaLoja, progresso = () => {}) {
       const tipo = ch.voz ? ChannelType.GuildVoice : ChannelType.GuildText;
       let canal = ch.backup && cfg.DATA_CHANNEL_ID ? guild.channels.cache.get(cfg.DATA_CHANNEL_ID) : null;
       if (!canal) canal = acharCanal(ch.nome, [tipo]);
-      const ov = overwrites(guild, ids, ch.acesso || cat.acesso, me.id, !!ch.backup);
+      const ov = overwrites(guild, ids, ch.acesso || cat.acesso, me.id, !!ch.backup, backupBotId);
       try {
         if (!canal) {
           canal = await guild.channels.create({ name: ch.nome, type: tipo, parent: categoria.id, permissionOverwrites: ov, reason: 'BOTS STORE /ligar' });
@@ -363,4 +370,4 @@ async function montarServidor(guild, me, botsDaLoja, progresso = () => {}) {
   return { ...rel, ids };
 }
 
-module.exports = { montarServidor, acharCargo, CARGOS, norm };
+module.exports = { montarServidor, acharCargo, CARGOS, STAFF, norm };
