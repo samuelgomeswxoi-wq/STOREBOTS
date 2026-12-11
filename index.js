@@ -161,7 +161,7 @@ app.get('/api/bots', (req, res) => {
   const dono = ehAdmin(req.session.user);
   const lista = [...B.bots.values()]
     .sort((a, b) => a.slot - b.slot)
-    .filter((b) => dono || b.status !== 'desativado')
+    .filter((b) => dono || (b.status !== 'desativado' && b.slot !== 0))
     .map(B.publico);
   res.json({ bots: lista, ram: dono ? Math.round(process.memoryUsage().rss / 1024 / 1024) : undefined });
 });

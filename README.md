@@ -13,9 +13,10 @@ Site + até ~15 bots do Discord rodando juntos num Web Service do Render.
 
 | Variável | O que é |
 |---|---|
-| `TOKEN_1` … `TOKEN_15` | Token de cada bot |
-| `CLIENT_ID` | ID do aplicativo do BOT1 |
-| `CLIENT_SECRET` | Client Secret do BOT1 |
+| `TOKEN_OFICIAL` | Token do bot oficial da BOTS STORE (base: login, backup e comandos). Não aparece pra venda |
+| `TOKEN_1` … `TOKEN_15` | Token de cada bot à venda |
+| `CLIENT_ID` | ID do aplicativo do bot oficial |
+| `CLIENT_SECRET` | Client Secret do bot oficial |
 | `GUILD_ID` | ID do seu servidor oficial |
 | `SESSION_SECRET` | Texto longo aleatório inventado por você |
 | `DATA_CHANNEL_ID` | **Novo.** ID de um canal privado onde o BOT1 salva as keys |

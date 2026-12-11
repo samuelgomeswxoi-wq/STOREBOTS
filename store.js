@@ -39,7 +39,7 @@ async function carregar(client, channelId, tentativas = 3) {
     for (let tentativa = 1; tentativa <= tentativas; tentativa++) {
       try {
         const msgs = await rest.get(Routes.channelMessages(canalId), { query: new URLSearchParams({ limit: '50' }) });
-        const msg = msgs.find((m) => m.author?.id === botId && m.attachments?.some((a) => a.filename === NOME));
+        const msg = msgs.find((m) => m.author?.bot && m.attachments?.some((a) => a.filename === NOME));
         if (msg) {
           const anexo = msg.attachments.find((a) => a.filename === NOME);
           const r = await fetch(anexo.url);

@@ -32,12 +32,12 @@ function idDoToken(token) {
 
 function principal() {
   const lista = [...bots.values()].sort((a, b) => a.slot - b.slot);
-  return lista.find((b) => b.id && b.id === cfg.CLIENT_ID) || lista[0] || null;
+  return lista.find((b) => b.id && b.id === cfg.CLIENT_ID) || bots.get(0) || lista[0] || null;
 }
 
 // bot que fica com os comandos gerais
 function botComandos() {
-  return (cfg.BOT_COMANDOS && bots.get(cfg.BOT_COMANDOS)) || principal();
+  return (cfg.BOT_COMANDOS && bots.get(cfg.BOT_COMANDOS)) || bots.get(0) || principal();
 }
 
 function online(bot) {
@@ -168,7 +168,7 @@ async function ligar(bot) {
     if (!atual()) return;
     bot.status = 'online';
     bot.id = client.user.id;
-    console.log(`[bot ${bot.slot}] online como ${client.user.tag}`);
+    console.log(`[bot ${bot.slot || 'OFICIAL'}] online como ${client.user.tag}`);
     await carregarPerfil(bot);
     registrarComandos(bot);
     for (const g of client.guilds.cache.values()) verificarServidor(bot, g, false);
@@ -406,7 +406,7 @@ async function tratarComando(bot, i) {
     try {
       const guild = i.guild;
       const me = guild.members.me || (await guild.members.fetchMe());
-      const lojaIds = [...bots.values()].filter((b) => online(b) && b.client.guilds.cache.has(guild.id)).map((b) => b.client.user.id);
+      const lojaIds = [...bots.values()].filter((b) => b.slot !== 0 && online(b) && b.client.guilds.cache.has(guild.id)).map((b) => b.client.user.id);
       const r = await setup.montarServidor(guild, me, lojaIds, (txt) => i.editReply(`⏳ ${txt}`).catch(() => {}), principal()?.id);
       await comunidade.reaplicarLeitura(guild).catch(() => {});
       const linhas = [
@@ -512,6 +512,7 @@ function publico(bot) {
     status: bot.status,
     principal: bot === principal(),
     comandos: bot === botComandos(),
+    oficial: bot.slot === 0,
     id: c?.user.id || p.id || bot.id,
     username: c?.user.username || p.username || `Bot ${bot.slot}`,
     avatar: c ? c.user.displayAvatarURL({ size: 256, extension: 'png' }) : p.avatar || null,
@@ -625,7 +626,9 @@ async function iniciar() {
   const tokens = Object.keys(process.env)
     .filter((k) => /^TOKEN_\d+$/.test(k) && process.env[k].trim())
     .map((k) => ({ slot: Number(k.slice(6)), token: process.env[k].trim() }))
+    .filter((t) => t.slot > 0)
     .sort((a, b) => a.slot - b.slot);
+  if (process.env.TOKEN_OFICIAL && process.env.TOKEN_OFICIAL.trim()) tokens.unshift({ slot: 0, token: process.env.TOKEN_OFICIAL.trim() });
 
   for (const t of tokens) bots.set(t.slot, { ...t, id: idDoToken(t.token), client: null, status: 'parado', bio: '' });
   if (!tokens.length) {

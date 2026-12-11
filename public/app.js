@@ -125,7 +125,7 @@ function desenharBots() {
       return `
       <article class="card ${selecionados.has(b.slot) ? 'selecionado' : ''} ${desativado ? 'desativado' : ''}">
         ${eu.admin ? `<label class="card-sel"><input type="checkbox" data-sel="${b.slot}" ${selecionados.has(b.slot) ? 'checked' : ''} /></label>` : ''}
-        ${eu.admin && (b.principal || b.comandos) ? `<span class="tag-principal">${b.principal && b.comandos ? 'PRINCIPAL · COMANDOS' : b.principal ? 'PRINCIPAL' : 'COMANDOS'}</span>` : ''}
+        ${eu.admin && (b.principal || b.comandos || b.oficial) ? `<span class="tag-principal">${b.oficial ? 'OFICIAL' : [b.principal && 'PRINCIPAL', b.comandos && 'COMANDOS'].filter(Boolean).join(' · ')}</span>` : ''}
         <div class="card-banner" ${banner}></div>
         <div class="card-corpo">
           <div class="card-avatar-wrap">
@@ -133,7 +133,7 @@ function desenharBots() {
             <span class="status-dot ${esc(b.status)}" title="${esc(st)}"></span>
           </div>
           <div class="card-nome">${esc(b.username)} <span class="tag-bot">BOT</span></div>
-          <div class="card-arroba">@${esc(b.username)}${eu.admin ? ` · TOKEN_${b.slot}` : ''}</div>
+          <div class="card-arroba">@${esc(b.username)}${eu.admin ? ` · TOKEN_${b.slot || 'OFICIAL'}` : ''}</div>
           <p class="card-bio ${b.bio ? '' : 'vazia'}">${b.bio ? esc(b.bio) : 'Sem bio ainda.'}</p>
           <div class="card-rodape">
             <div class="card-stats">
@@ -486,7 +486,7 @@ async function carregarDiagnostico() {
         else if (c.link) acao = `<a class="btn btn-pri btn-mini" href="${esc(c.link)}" target="_blank" rel="noopener">Adicionar</a>`;
         else acao = '<span class="badge cinza">Sem ID</span>';
         return `<div class="convite"><img src="${esc(c.avatar || AVATAR_PADRAO)}" alt="" onerror="this.src='${AVATAR_PADRAO}'" />
-          <div class="nome">${esc(c.username)}<small>TOKEN_${c.slot}${c.principal ? ' · principal' : ''}</small></div>${acao}</div>`;
+          <div class="nome">${esc(c.username)}<small>TOKEN_${c.slot || 'OFICIAL'}${c.principal ? ' · principal' : ''}</small></div>${acao}</div>`;
       })
       .join('');
     const faltam = d.convites.filter((c) => !c.noServidor && c.link).length;
