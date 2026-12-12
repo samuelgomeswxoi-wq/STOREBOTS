@@ -109,3 +109,10 @@ Abre uma caixa pra escrever (pode pular linha). Opções: canal, imagem, cargo p
 - **Meus bots** (cliente): timer ao vivo, barra do tempo, editar o que foi liberado e mandar pedidos. O dono recebe DM a cada pedido; o cliente recebe DM quando responde, 1 dia antes de vencer e quando vence.
 - **Servidores com nossos bots**: o dono adiciona pelo ID; o site mostra foto, banner, descrição, membros, online e um convite permanente que o bot cria e confere sozinho.
 - O topo do site mostra o **apelido do servidor** e o **cargo mais alto** de quem está logado.
+
+## Sistemas do BOT1 (pro cliente usar no servidor dele)
+Só o BOT1 tem (mude com a variável opcional `BOTS_SISTEMAS`, ex: `1,3`).
+**Obrigatório:** ligar "Intenção dos membros do servidor" no Developer Portal do BOT1.
+- `/ticket configurar categoria equipe logs` e `/ticket painel` (botão → motivo → canal privado; Assumir/Fechar; logs).
+- `/boasvindas configurar entrada saida cargo mensagem imagem`, `/boasvindas testar`, `/boasvindas desativar`. Texto aceita {membro} {servidor} {total}.
+- `/embed criar canal cor imagem miniatura cargo` e `/embed editar link`.

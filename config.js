@@ -30,5 +30,7 @@ module.exports = {
   // servidores sempre liberados além do GUILD_ID (IDs separados por vírgula)
   SERVIDORES_LIBERADOS: lista(process.env.SERVIDORES_LIBERADOS),
   // número do TOKEN do bot que fica com os comandos gerais (/ligar, tickets, /plano…). Padrão: o principal
+  // bots da loja que têm /ticket, /boasvindas e /embed (números dos TOKEN). Padrão: só o BOT1
+  BOTS_SISTEMAS: lista(process.env.BOTS_SISTEMAS || '1').map(Number).filter((n) => n > 0),
   BOT_COMANDOS: Number(String(process.env.BOT_COMANDOS || '').replace(/\D/g, '')) || 0,
 };

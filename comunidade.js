@@ -1,4 +1,4 @@
-// Sistemas das comunidade (rodam no "bot dos comandos"):
+// Sistemas da comunidade (rodam no "bot dos comandos"):
 // tickets com avaliação, /plano, /bloquear, /desbloquear e /leitura.
 
 const {

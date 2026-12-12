@@ -18,6 +18,7 @@ const setup = require('./setup');
 const comunidade = require('./comunidade');
 const membros = require('./membros');
 const loja = require('./loja');
+const cliente = require('./cliente');
 
 const bots = new Map(); // slot -> { slot, token, id, client, status, bio }
 const pendentes = new Map(); // `${slot}:${guildId}` -> { timer, guildId, nome, slot, ate }
@@ -43,6 +44,9 @@ function botComandos() {
   return (cfg.BOT_COMANDOS && bots.get(cfg.BOT_COMANDOS)) || bots.get(0) || principal();
 }
 
+// bots que têm os sistemas de cliente (ticket, boas-vindas, embed)
+const temSistemas = (bot) => !!bot && bot.slot > 0 && cfg.BOTS_SISTEMAS.includes(bot.slot);
+
 function online(bot) {
   return bot && bot.client && bot.status === 'online';
 }
@@ -60,12 +64,14 @@ function traduzirErro(e) {
 }
 
 // ---------------- cliente ----------------
-function criarCliente(extra = false) {
+// modo: 'comandos' (bot base: membros + convites), 'loja' (bots vendidos: membros) ou 'simples'
+function criarCliente(modo = 'simples') {
+  const intents = [GatewayIntentBits.Guilds];
+  if (modo !== 'simples') intents.push(GatewayIntentBits.GuildMembers);
+  if (modo === 'comandos') intents.push(GatewayIntentBits.GuildInvites);
   return new Client({
-    intents: extra
-      ? [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMembers, GatewayIntentBits.GuildInvites]
-      : [GatewayIntentBits.Guilds],
-    partials: extra ? [Partials.GuildMember, Partials.User] : [],
+    intents,
+    partials: modo !== 'simples' ? [Partials.GuildMember, Partials.User] : [],
     makeCache: Options.cacheWithLimits({
       ...Options.DefaultMakeCacheSettings,
       MessageManager: 0,
@@ -134,7 +140,8 @@ function cargoMembro(guild) {
 
 async function registrarComandos(bot) {
   try {
-    const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS, ...loja.COMANDOS] : COMANDOS;
+    const lojaCmds = temSistemas(bot) ? cliente.COMANDOS : [];
+    const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS, ...loja.COMANDOS, ...lojaCmds] : [...COMANDOS, ...lojaCmds];
     await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body });
   } catch (e) {
     console.error(`[bot ${bot.slot}] não registrei os comandos: ${e.message}`);
@@ -164,8 +171,10 @@ async function carregarPerfil(bot) {
 
 async function ligar(bot) {
   if (bot.client) return;
-  const extra = bot === botComandos() && !bot.semMembros;
-  const client = criarCliente(extra);
+  const ehComandos = bot === botComandos();
+  const modo = bot.semMembros ? 'simples' : ehComandos ? 'comandos' : temSistemas(bot) ? 'loja' : 'simples';
+  const extra = modo !== 'simples';
+  const client = criarCliente(modo);
   bot.client = client;
   bot.status = 'conectando';
 
@@ -181,7 +190,11 @@ async function ligar(bot) {
     for (const g of client.guilds.cache.values()) verificarServidor(bot, g, false);
   });
   client.on('guildCreate', (g) => atual() && verificarServidor(bot, g, true));
-  if (extra) {
+  if (modo === 'loja') {
+    client.on('guildMemberAdd', (m) => atual() && cliente.entrou(bot, m).catch((e) => console.error(`[bot ${bot.slot} entrada]`, e.message)));
+    client.on('guildMemberRemove', (m) => atual() && cliente.saiu(bot, m).catch((e) => console.error(`[bot ${bot.slot} saída]`, e.message)));
+  }
+  if (modo === 'comandos') {
     const ctxM = { principal };
     client.once('clientReady', () => { for (const g of client.guilds.cache.values()) membros.carregarConvites(g); });
     client.on('guildMemberAdd', (m) => atual() && membros.entrou(m, ctxM).catch((e) => console.error('[entrada]', e.message)));
@@ -403,6 +416,10 @@ async function removerLicenca(guildId, sair) {
 async function tratarComando(bot, i) {
   if (!i.guildId) return;
   const ctx = { ehDonoDiscord };
+  if (temSistemas(bot)) {
+    if ((i.isButton() || i.isModalSubmit()) && /^(ct|ce):/.test(i.customId)) return cliente.componente(bot, i);
+    if (i.isChatInputCommand() && cliente.NOMES.has(i.commandName)) return cliente.comando(bot, i);
+  }
   if (bot === botComandos()) {
     if ((i.isButton() || i.isModalSubmit()) && /^(tk|pl):/.test(i.customId)) return comunidade.componente(i, ctx);
     if ((i.isButton() || i.isModalSubmit()) && /^(nt|cp|bm):/.test(i.customId)) return loja.componente(i, ctx);
@@ -592,6 +609,9 @@ async function diagnostico() {
   const bc = botComandos();
   if (online(bc) || bc?.semMembros) add(!bc.semMembros, 'Entrada, saída e convites',
     bc.semMembros ? `Ligue "Server Members Intent" no Developer Portal do ${bc.client?.user?.username || 'bot dos comandos'} (aba Bot → Privileged Gateway Intents) e reinicie o site.` : 'OK');
+  const semIntent = [...bots.values()].filter((b) => temSistemas(b) && b.semMembros).map((b) => `TOKEN_${b.slot}`);
+  add(!semIntent.length, `Entrada/saída do ${cfg.BOTS_SISTEMAS.map((n) => 'BOT' + n).join(', ')} (/boasvindas)`,
+    semIntent.length ? `Ligue "Intenção dos membros do servidor" no Developer Portal de: ${semIntent.join(', ')} e reinicie o site.` : 'OK');
   add(online(bc), 'Bot dos comandos (/ligar, tickets, /plano…)', online(bc) ? `${bc.client.user.tag} (TOKEN_${bc.slot})${cfg.BOT_COMANDOS && !bots.get(cfg.BOT_COMANDOS) ? ` · BOT_COMANDOS=${cfg.BOT_COMANDOS} não existe, usando o principal` : ''}` : `Status: ${bc?.status || '-'}`);
   add(!!cfg.GUILD_ID, 'GUILD_ID configurado', cfg.GUILD_ID || 'Falta a variável GUILD_ID.');
 
