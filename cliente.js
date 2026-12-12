@@ -87,6 +87,26 @@ const COMANDOS = [
         description: 'Remove um tipo de ticket',
         options: [{ type: 3, name: 'tipo', description: 'Qual tipo', required: true, autocomplete: true }],
       },
+      {
+        type: 1,
+        name: 'fechamento',
+        description: 'Define quem pode fechar os tickets',
+        options: [
+          {
+            type: 3,
+            name: 'quem',
+            description: 'Quem pode fechar',
+            required: false,
+            choices: [
+              { name: 'Quem abriu + equipe (padrão)', value: 'todos' },
+              { name: 'Só a equipe', value: 'equipe' },
+              { name: 'Só os cargos escolhidos', value: 'cargos' },
+            ],
+          },
+          { type: 8, name: 'cargo', description: 'Cargo pra adicionar (ou remover) da lista de quem fecha', required: false },
+          { type: 5, name: 'remover', description: 'Marque pra REMOVER o cargo da lista', required: false },
+        ],
+      },
       { type: 1, name: 'tipos', description: 'Mostra todos os tipos e a configuração' },
     ],
   },
@@ -222,6 +242,23 @@ function ehEquipe(i, c, tipoId) {
   return !!eq && roles.includes(eq);
 }
 
+const ROTULO_FECHAR = { todos: 'quem abriu + equipe', equipe: 'só a equipe', cargos: 'só os cargos escolhidos' };
+
+function fechamentoCfg(t) {
+  t.fechar = t.fechar || { modo: 'todos', cargos: [] };
+  return t.fechar;
+}
+
+function podeFechar(i, c, d) {
+  if (i.memberPermissions?.has(P.ManageChannels)) return true; // admins sempre podem
+  const f = fechamentoCfg(cfgTicket(c));
+  const roles = Array.isArray(i.member?.roles) ? i.member.roles : i.member?._roles || [];
+  const temCargo = f.cargos.some((r) => roles.includes(r));
+  if (f.modo === 'cargos') return temCargo;
+  if (f.modo === 'equipe') return temCargo || ehEquipe(i, c, d.tipo);
+  return i.user.id === d.dono || temCargo || ehEquipe(i, c, d.tipo);
+}
+
 async function logTicket(guild, c, texto) {
   const ch = c.ticket?.logs && guild.channels.cache.get(c.ticket.logs);
   if (ch) await ch.send({ content: texto, allowedMentions: { parse: [] } }).catch(() => {});
@@ -290,7 +327,8 @@ function resumo(t) {
   const linhas = t.tipos.map((x, k) => `\`${k + 1}\` ${x.emoji || '•'} **${x.nome}** · categoria: ${x.categoria ? `<#${x.categoria}>` : '_padrão_'} · equipe: ${x.equipe ? `<@&${x.equipe}>` : '_padrão_'}`);
   return (
     `**Padrões:** equipe ${t.equipe ? `<@&${t.equipe}>` : '❌ _não definida_'} · categoria ${t.categoria ? `<#${t.categoria}>` : '_cria "🎫 TICKETS"_'} · logs ${t.logs ? `<#${t.logs}>` : '_nenhum_'}\n` +
-    `**Painéis postados:** ${t.paineis.length} · **estilo:** ${t.estilo === 'botoes' ? 'botões' : 'menu'}\n\n` +
+    `**Painéis postados:** ${t.paineis.length} · **estilo:** ${t.estilo === 'botoes' ? 'botões' : 'menu'}\n` +
+    `**Quem fecha:** ${ROTULO_FECHAR[fechamentoCfg(t).modo]}${fechamentoCfg(t).cargos.length ? ` (${fechamentoCfg(t).cargos.map((r) => `<@&${r}>`).join(', ')})` : ''}\n\n` +
     (linhas.join('\n') || '_Nenhum tipo. Use /ticket adicionar._')
   );
 }
@@ -397,6 +435,25 @@ async function ticketCmd(bot, i) {
     if (!tipo) return i.editReply('Tipo não encontrado.');
     t.tipos = t.tipos.filter((x) => x !== tipo);
     return depois(`🗑️ Tipo **${tipo.nome}** removido.`);
+  }
+
+  if (sub === 'fechamento') {
+    const f = fechamentoCfg(t);
+    const quem = i.options.getString('quem');
+    const cargo = i.options.getRole('cargo');
+    const remover = !!i.options.getBoolean('remover');
+    if (quem) f.modo = quem;
+    if (cargo) {
+      if (remover) f.cargos = f.cargos.filter((r) => r !== cargo.id);
+      else if (!f.cargos.includes(cargo.id)) f.cargos.push(cargo.id);
+    }
+    store.salvar();
+    let aviso = '';
+    if (f.modo === 'cargos' && !f.cargos.length) aviso = '\n⚠️ Nenhum cargo na lista: só os admins (Gerenciar canais) vão conseguir fechar. Adicione com `/ticket fechamento cargo:`.';
+    return i.editReply({
+      content: `🔒 **Quem pode fechar:** ${ROTULO_FECHAR[f.modo]}\n**Cargos da lista:** ${f.cargos.length ? f.cargos.map((r) => `<@&${r}>`).join(', ') : 'nenhum'}\n_Admins com "Gerenciar canais" sempre podem fechar._${aviso}`,
+      allowedMentions: { parse: [] },
+    });
   }
 
   if (sub === 'tipos') return i.editReply({ content: resumo(t).slice(0, 1990), allowedMentions: { parse: [] } });
@@ -513,7 +570,10 @@ async function fechar(bot, i) {
   const c = conf(bot, i.guildId);
   const d = lerTicket(i.channel);
   if (!d) return i.reply({ content: 'Isso não é um ticket.', flags: EF });
-  if (i.user.id !== d.dono && !ehEquipe(i, c, d.tipo)) return i.reply({ content: 'Só quem abriu ou a equipe pode fechar.', flags: EF });
+  if (!podeFechar(i, c, d)) {
+    const f = fechamentoCfg(cfgTicket(c));
+    return i.reply({ content: `🔒 Você não pode fechar este ticket. Quem fecha: **${ROTULO_FECHAR[f.modo]}**.`, flags: EF });
+  }
   await i.reply('🔒 Fechando o ticket em 5 segundos…');
   logTicket(i.guild, c, `🔒 Ticket #${i.channel.name} fechado por <@${i.user.id}> · cliente <@${d.dono}> · atendente ${d.atendente ? `<@${d.atendente}>` : '—'}`);
   const ch = i.channel;
