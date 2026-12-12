@@ -99,7 +99,13 @@ Bloqueia o canal atual na hora. Use /bk de novo no mesmo canal pra desbloquear.
 ## Pagamento
 - `/configpix chave nome cidade` (só o dono, uma vez). Telefone no formato +5511999999999.
 - `/notinha valor produto cliente` gera PIX chave + copia e cola (com o valor) + QR Code + botão de copiar pro celular.
-- `/comprovante imagem` o cliente manda o print; vai pro #comprovantes com Aprovar/Recusar. Aprovar dá o cargo CLIENTE BOT PAGO.
+- `/comprovante imagem` o cliente manda o print; vai pro #comprovantes com ✅ Aprovar, ⏳ Deixar pendente e ❌ Cancelar. **Só o dono decide** (no Discord ou na aba Clientes do site). Pendente manda DM: "Aguarde o usuário do PIX ficar on em até 3 horas". Aprovar dá o cargo CLIENTE BOT PAGO.
 
 ## /bot (só o dono)
 Abre uma caixa pra escrever (pode pular linha). Opções: canal, imagem, cargo pra marcar, embed.
+
+## Site: clientes, pedidos e vitrine
+- Aba **Clientes** (dono): comprovantes com foto e os 3 botões; definir o cliente de cada bot (ID ou @, dias, somar dias, e se pode mudar foto/banner/bio); responder pedidos.
+- **Meus bots** (cliente): timer ao vivo, barra do tempo, editar o que foi liberado e mandar pedidos. O dono recebe DM a cada pedido; o cliente recebe DM quando responde, 1 dia antes de vencer e quando vence.
+- **Servidores com nossos bots**: o dono adiciona pelo ID; o site mostra foto, banner, descrição, membros, online e um convite permanente que o bot cria e confere sozinho.
+- O topo do site mostra o **apelido do servidor** e o **cargo mais alto** de quem está logado.

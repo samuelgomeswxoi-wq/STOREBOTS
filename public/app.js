@@ -1,7 +1,7 @@
 const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const ICO_DISCORD = '<svg class="ico-discord" viewBox="0 0 24 24"><path d="M20.3 4.4A19.8 19.8 0 0 0 15.4 3l-.6 1.3a18.4 18.4 0 0 0-5.6 0L8.6 3a19.7 19.7 0 0 0-4.9 1.5C.6 9.1-.3 13.6.1 18.1a19.9 19.9 0 0 0 6 3l1.3-2.1a13 13 0 0 1-2-1l.5-.4a14.2 14.2 0 0 0 12.2 0l.5.4c-.6.4-1.3.7-2 1l1.3 2.1a19.8 19.8 0 0 0 6-3c.5-5.2-.9-9.7-3.6-13.7ZM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.4 8 10.4s2.2 1.1 2.2 2.5-1 2.4-2.2 2.4Zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.5 2.2-2.5 2.2 1.1 2.2 2.5-1 2.4-2.2 2.4Z"/></svg>';
-const AVATAR_PADRAO = 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="%231b1e26"/></svg>';
+const AVATAR_PADRAO = 'data:image/svg+xml;utf8,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 10 10%27%3E%3Crect width=%2710%27 height=%2710%27 fill=%27%231b1e26%27/%3E%3C/svg%3E';
 
 let eu = { user: null, admin: false };
 let listaBots = [];
@@ -37,10 +37,13 @@ async function carregarUsuario() {
   const d = eu;
 
   if (d.user) {
+    const m = d.membro || {};
+    const cargo = m.cargo ? `<span class="cargo-tag" style="color:${esc(m.cargo.cor || '#b5bac1')}" title="${esc(m.cargo.nome)}"><i></i>${esc(m.cargo.nome)}</span>` : '';
     $('#area-usuario').innerHTML = `
       <div class="usuario-chip">
-        <img src="${esc(d.user.avatar)}" alt="" />
-        <span class="nome-chip">${esc(d.user.nome)}</span>
+        <img src="${esc(m.avatar || d.user.avatar)}" alt="" />
+        <span class="nome-chip">${esc(m.nick || d.user.nome)}</span>
+        ${cargo}
         ${d.admin ? '<span class="tag-dono">DONO</span>' : ''}
       </div>
       <a class="btn btn-sec btn-peq" href="/auth/logout">Sair</a>`;
@@ -71,7 +74,9 @@ async function carregarUsuario() {
   if (d.admin) {
     $('#abas').classList.remove('escondido');
     $('#barra-massa').classList.remove('escondido');
+    $('#form-vitrine').classList.remove('escondido');
   }
+  if (d.meusBots > 0) carregarMeusBots();
 }
 
 // ================= ABAS =================
@@ -83,6 +88,7 @@ $('#abas').addEventListener('click', (e) => {
   if (b.dataset.aba === 'keys') carregarKeys();
   if (b.dataset.aba === 'servidores') carregarServidores();
   if (b.dataset.aba === 'config') carregarDiagnostico();
+  if (b.dataset.aba === 'clientes') carregarAbaClientes();
 });
 
 // ================= BOTS =================
@@ -216,6 +222,14 @@ $('#btn-editar-massa').addEventListener('click', () => {
 function abrirModal(o) {
   editando = { ...o, avatar: undefined, banner: undefined };
   const massa = o.modo === 'massa';
+  const cli = o.modo === 'cliente';
+  const pode = cli ? o.perms : { avatar: true, banner: true, bio: true };
+  $('#linha-nome').classList.toggle('escondido', cli);
+  $('#linha-bio').classList.toggle('escondido', !pode.bio);
+  $('.prev-avatar-wrap').style.pointerEvents = pode.avatar ? '' : 'none';
+  $('.prev-avatar-hover').classList.toggle('escondido', !pode.avatar);
+  $('.troca-banner').classList.toggle('escondido', !pode.banner);
+  editando.pode = pode;
   $('#inp-avatar').value = '';
   $('#inp-banner').value = '';
   $('#titulo-massa').classList.toggle('escondido', !massa);
@@ -247,7 +261,8 @@ function abrirModal(o) {
 
 function pintarBanner(url) {
   $('#prev-banner').style.backgroundImage = url ? `url('${url}')` : '';
-  $('#btn-tirar-banner').classList.toggle('escondido', !url && !(editando?.modo === 'massa'));
+  const pode = editando?.pode ? editando.pode.banner : true;
+  $('#btn-tirar-banner').classList.toggle('escondido', !pode || (!url && !(editando?.modo === 'massa')));
 }
 
 function fecharModal() {
@@ -302,7 +317,9 @@ $('#form').addEventListener('submit', async (e) => {
   const nome = $('#inp-nome').value.trim();
   const bio = $('#inp-bio').value;
 
-  if (editando.modo === 'um') {
+  if (editando.modo === 'cliente') {
+    if (editando.pode.bio && bio !== editando.bot.bio) corpo.bio = bio;
+  } else if (editando.modo === 'um') {
     if (nome && nome !== editando.bot.username) corpo.username = nome;
     if (bio !== editando.bot.bio) corpo.bio = bio;
   } else {
@@ -319,6 +336,14 @@ $('#form').addEventListener('submit', async (e) => {
   btn.disabled = true;
   btn.textContent = editando.modo === 'massa' ? `Salvando ${editando.slots.length} bots…` : 'Salvando…';
   try {
+    if (editando.modo === 'cliente') {
+      await api(`/api/meus-bots/${editando.bot.slot}`, { method: 'PATCH', body: corpo });
+      toast('Bot atualizado!');
+      fecharModal();
+      carregarMeusBots();
+      carregarBots();
+      return;
+    }
     if (editando.modo === 'um') {
       const d = await api(`/api/bots/${editando.bot.slot}`, { method: 'PATCH', body: corpo });
       const i = listaBots.findIndex((b) => b.slot === d.bot.slot);
@@ -500,10 +525,276 @@ $('#btn-abrir-todos').addEventListener('click', () => {
   convitesCache.filter((c) => !c.noServidor && c.link).forEach((c) => window.open(c.link, '_blank'));
 });
 
+// ================= util pessoas =================
+function pessoaHTML(p, id) {
+  p = p || {};
+  const cargo = p.cargo ? `<span class="cargo-tag" style="color:${esc(p.cargo.cor || '#b5bac1')}"><i></i>${esc(p.cargo.nome)}</span>` : '';
+  return `<div class="pessoa"><img src="${esc(p.avatar || AVATAR_PADRAO)}" alt="" onerror="this.src='${AVATAR_PADRAO}'" />
+    <div style="min-width:0"><div class="n">${esc(p.nick || id)}</div><div class="u">${p.username ? '@' + esc(p.username) + ' · ' : ''}${esc(id)}</div></div>${cargo}</div>`;
+}
+
+function tempoRestante(ms) {
+  if (ms <= 0) return 'Expirado';
+  const d = Math.floor(ms / 864e5), h = Math.floor((ms % 864e5) / 36e5), m = Math.floor((ms % 36e5) / 6e4), s = Math.floor((ms % 6e4) / 1e3);
+  return `${d}d ${String(h).padStart(2, '0')}h ${String(m).padStart(2, '0')}m ${String(s).padStart(2, '0')}s`;
+}
+
+let deltaRelogio = 0; // diferença entre o relógio do servidor e o do navegador
+setInterval(() => {
+  const agora = Date.now() + deltaRelogio;
+  $$('[data-expira]').forEach((el) => {
+    const fim = Number(el.dataset.expira), ini = Number(el.dataset.inicio);
+    const resta = fim - agora;
+    const t = el.querySelector('.grande');
+    if (t) { t.textContent = tempoRestante(resta); t.classList.toggle('fim', resta <= 0); }
+    const bar = el.querySelector('.barra');
+    if (bar) {
+      const pct = Math.max(0, Math.min(100, (resta / Math.max(1, fim - ini)) * 100));
+      bar.firstElementChild.style.width = pct + '%';
+      bar.classList.toggle('alerta', resta < 864e5 * 2);
+    }
+  });
+}, 1000);
+
+const STATUS_PEDIDO = { pendente: '<span class="badge amarelo">Pendente</span>', feito: '<span class="badge verde">Feito</span>', recusado: '<span class="badge vermelho">Recusado</span>' };
+
+// ================= MEUS BOTS (cliente) =================
+let meusBots = [];
+async function carregarMeusBots() {
+  try {
+    const d = await api('/api/meus-bots');
+    deltaRelogio = d.agora - Date.now();
+    meusBots = d.bots;
+    $('#meus-bots').classList.toggle('escondido', !meusBots.length);
+    $('#lista-meus').innerHTML = meusBots.map((c) => {
+      const b = c.bot || { username: 'Bot', avatar: null, banner: null };
+      const pode = c.perms || {};
+      const podeEditar = (pode.avatar || pode.banner || pode.bio) && c.expiraEm > Date.now() + deltaRelogio;
+      const lista = (c.pedidos || []).map((p) => `
+        <div class="pedido"><div class="ptopo"><span class="sub">${dataBR(p.em)}</span>${STATUS_PEDIDO[p.status] || ''}</div>
+        <div class="txt">${esc(p.texto)}</div>${p.resposta ? `<div class="resp"><b>Resposta:</b> ${esc(p.resposta)}</div>` : ''}</div>`).join('');
+      return `<article class="meu">
+        <div class="meu-banner" ${b.banner ? `style="background-image:url('${esc(b.banner)}')"` : ''}></div>
+        <div class="meu-corpo">
+          <div class="meu-topo"><img src="${esc(b.avatar || AVATAR_PADRAO)}" alt="" onerror="this.src='${AVATAR_PADRAO}'" />
+            <div class="nome">${esc(b.username)} <span class="tag-bot">BOT</span></div>
+            <div class="acoes">${podeEditar ? `<button class="btn btn-sec btn-peq" data-meu-editar="${c.slot}">Editar ${[pode.avatar && 'foto', pode.banner && 'banner', pode.bio && 'bio'].filter(Boolean).join(', ')}</button>` : ''}</div>
+          </div>
+          <div data-expira="${c.expiraEm}" data-inicio="${c.inicio}">
+            <div class="timer"><span class="grande">--</span><span class="sub">restantes · vence ${dataBR(c.expiraEm)}</span></div>
+            <div class="barra"><div></div></div>
+          </div>
+          <form class="pedido-form" data-pedido="${c.slot}">
+            <textarea maxlength="1000" placeholder="O que você quer no bot? Ex: sistema de tickets, verificação, boas-vindas…" required></textarea>
+            <button class="btn btn-pri" type="submit">Enviar pedido</button>
+          </form>
+          <div class="pedidos">${lista || '<p class="dica" style="margin:0">Nenhum pedido ainda.</p>'}</div>
+        </div></article>`;
+    }).join('');
+  } catch {}
+}
+
+$('#lista-meus').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-meu-editar]');
+  if (!b) return;
+  const c = meusBots.find((x) => x.slot === Number(b.dataset.meuEditar));
+  if (c) abrirModal({ modo: 'cliente', bot: c.bot, perms: c.perms });
+});
+$('#lista-meus').addEventListener('submit', async (e) => {
+  const f = e.target.closest('[data-pedido]');
+  if (!f) return;
+  e.preventDefault();
+  const ta = f.querySelector('textarea');
+  const btn = f.querySelector('button');
+  btn.disabled = true;
+  try {
+    await api(`/api/meus-bots/${f.dataset.pedido}/pedidos`, { method: 'POST', body: { texto: ta.value } });
+    toast('Pedido enviado! O dono foi avisado.');
+    carregarMeusBots();
+  } catch (err) { toast(err.message, 'erro'); }
+  btn.disabled = false;
+});
+
+// ================= ABA CLIENTES (dono) =================
+async function carregarAbaClientes() {
+  carregarComprovantes();
+  carregarClientes();
+  $('#cl-bot').innerHTML = listaBots.filter((b) => !b.oficial).map((b) => `<option value="${b.slot}">${esc(b.username)} (TOKEN_${b.slot})</option>`).join('');
+}
+
+const STATUS_COMP = {
+  aguardando: '<span class="badge amarelo">Aguardando</span>',
+  pendente: '<span class="badge cinza">⏳ Pendente</span>',
+  aprovado: '<span class="badge verde">✅ Aprovado</span>',
+  cancelado: '<span class="badge vermelho">❌ Cancelado</span>',
+};
+
+async function carregarComprovantes() {
+  try {
+    const { comprovantes } = await api('/api/admin/comprovantes');
+    const el = $('#lista-comprovantes');
+    if (!comprovantes.length) return (el.innerHTML = '<div class="vazio">Nenhum comprovante ainda.</div>');
+    el.innerHTML = comprovantes.map((c) => {
+      const aberto = ['aguardando', 'pendente'].includes(c.status);
+      return `<div class="comp">
+        <a class="comp-img" ${c.imagem ? `href="${esc(c.imagem)}" target="_blank" style="background-image:url('${esc(c.imagem)}')"` : ''}>${c.imagem ? '' : aberto ? 'Sem prévia' : ''}</a>
+        <div class="comp-corpo">
+          <div class="linha"><span class="codigo">#${esc(c.id)}</span>${STATUS_COMP[c.status] || ''}</div>
+          ${pessoaHTML(c.perfil, c.userId)}
+          <div class="obs">${dataBR(c.em)}${c.obs ? ` · ${esc(c.obs)}` : ''}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" style="text-decoration:underline">ver no Discord</a>` : ''}</div>
+          ${aberto ? `<div class="acoes">
+            <button class="btn btn-pri btn-mini" data-comp="${c.id}" data-acao="ok">✅ Aprovar</button>
+            ${c.status !== 'pendente' ? `<button class="btn btn-sec btn-mini" data-comp="${c.id}" data-acao="pend">⏳ Pendente</button>` : ''}
+            <button class="btn btn-perigo btn-mini" data-comp="${c.id}" data-acao="nao">❌ Cancelar</button></div>` : ''}
+        </div></div>`;
+    }).join('');
+  } catch (err) { toast(err.message, 'erro'); }
+}
+$('#btn-rec-comp').addEventListener('click', carregarComprovantes);
+$('#lista-comprovantes').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-comp]');
+  if (!b) return;
+  const nomes = { ok: 'aprovar', pend: 'deixar pendente (o cliente recebe a mensagem de aguardar até 3h)', nao: 'cancelar' };
+  if (!confirm(`Quer ${nomes[b.dataset.acao]} o comprovante #${b.dataset.comp}?`)) return;
+  b.disabled = true;
+  try {
+    const r = await api(`/api/admin/comprovantes/${b.dataset.comp}`, { method: 'POST', body: { acao: b.dataset.acao } });
+    toast(`Comprovante ${r.status}.`);
+  } catch (err) { toast(err.message, 'erro'); }
+  carregarComprovantes();
+});
+
+let clientesCache = [];
+async function carregarClientes() {
+  try {
+    const d = await api('/api/admin/clientes');
+    deltaRelogio = d.agora - Date.now();
+    clientesCache = d.clientes;
+    const el = $('#lista-clientes');
+    if (!d.clientes.length) return (el.innerHTML = '<div class="vazio">Nenhum bot com cliente ainda.</div>');
+    el.innerHTML = d.clientes.map((c) => {
+      const b = c.bot || { username: `Bot ${c.slot}`, avatar: null };
+      const perms = ['avatar', 'banner', 'bio'].filter((k) => c.perms?.[k]).map((k) => ({ avatar: 'Foto', banner: 'Banner', bio: 'Bio' }[k]));
+      const pend = (c.pedidos || []).filter((p) => p.status === 'pendente').length;
+      const pedidos = (c.pedidos || []).map((p) => `
+        <div class="pedido"><div class="ptopo"><span class="sub">${dataBR(p.em)}</span>${STATUS_PEDIDO[p.status] || ''}</div>
+          <div class="txt">${esc(p.texto)}</div>${p.resposta ? `<div class="resp"><b>Resposta:</b> ${esc(p.resposta)}</div>` : ''}
+          ${p.status === 'pendente' ? `<div class="acoes"><input placeholder="Resposta (opcional)" data-resp="${c.slot}:${p.id}" />
+            <button class="btn btn-pri btn-mini" data-ped="${c.slot}:${p.id}" data-st="feito">✅ Feito</button>
+            <button class="btn btn-perigo btn-mini" data-ped="${c.slot}:${p.id}" data-st="recusado">Recusar</button></div>` : ''}
+        </div>`).join('');
+      return `<div class="cliente">
+        <div class="cliente-topo">
+          <div class="bot"><img src="${esc(b.avatar || AVATAR_PADRAO)}" alt="" onerror="this.src='${AVATAR_PADRAO}'" />${esc(b.username)}</div>
+          <span class="seta">→</span>${pessoaHTML(c.perfil, c.userId)}
+          <div class="acoes"><button class="btn btn-sec btn-mini" data-cl-editar="${c.slot}">Editar</button><button class="btn btn-perigo btn-mini" data-cl-tirar="${c.slot}">Tirar</button></div>
+        </div>
+        <div data-expira="${c.expiraEm}" data-inicio="${c.inicio}">
+          <div class="timer"><span class="grande" style="font-size:22px">--</span><span class="sub">vence ${dataBR(c.expiraEm)}</span></div>
+          <div class="barra"><div></div></div>
+        </div>
+        <div class="meta">Pode mudar: <b>${perms.join(', ') || 'nada'}</b>${pend ? ` · <span class="badge amarelo">${pend} pedido(s) esperando</span>` : ''}</div>
+        <div class="pedidos">${pedidos}</div>
+      </div>`;
+    }).join('');
+  } catch (err) { toast(err.message, 'erro'); }
+}
+
+$('#form-cliente').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const slot = $('#cl-bot').value;
+  try {
+    await api(`/api/admin/clientes/${slot}`, {
+      method: 'PUT',
+      body: {
+        usuario: $('#cl-user').value,
+        dias: $('#cl-dias').value,
+        somar: $('#cl-somar').checked,
+        perms: { avatar: $('#cl-avatar').checked, banner: $('#cl-banner').checked, bio: $('#cl-bio').checked },
+      },
+    });
+    toast('Cliente salvo! Ele recebeu uma DM.');
+    $('#cl-user').value = '';
+    $('#cl-somar').checked = false;
+    carregarClientes();
+  } catch (err) { toast(err.message, 'erro'); }
+});
+
+$('#lista-clientes').addEventListener('click', async (e) => {
+  const ed = e.target.closest('[data-cl-editar]');
+  const tr = e.target.closest('[data-cl-tirar]');
+  const pd = e.target.closest('[data-ped]');
+  if (ed) {
+    const c = clientesCache.find((x) => x.slot === Number(ed.dataset.clEditar));
+    $('#cl-bot').value = c.slot;
+    $('#cl-user').value = c.userId;
+    $('#cl-dias').value = 0;
+    $('#cl-somar').checked = true;
+    $('#cl-avatar').checked = !!c.perms?.avatar;
+    $('#cl-banner').checked = !!c.perms?.banner;
+    $('#cl-bio').checked = !!c.perms?.bio;
+    $('#form-cliente').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast('Ajuste e clique em Salvar. Com "Somar dias", os dias são somados ao tempo atual.');
+  }
+  if (tr && confirm('Tirar o cliente desse bot? Ele perde o acesso ao painel.')) {
+    try { await api(`/api/admin/clientes/${tr.dataset.clTirar}`, { method: 'DELETE' }); carregarClientes(); } catch (err) { toast(err.message, 'erro'); }
+  }
+  if (pd) {
+    const [slot, id] = pd.dataset.ped.split(':');
+    const resposta = $(`[data-resp="${slot}:${id}"]`)?.value || '';
+    try {
+      await api(`/api/admin/pedidos/${slot}/${id}`, { method: 'PATCH', body: { status: pd.dataset.st, resposta } });
+      toast('Pedido respondido. O cliente recebeu uma DM.');
+      carregarClientes();
+    } catch (err) { toast(err.message, 'erro'); }
+  }
+});
+
+// ================= VITRINE =================
+async function carregarVitrine() {
+  try {
+    const { servidores } = await api('/api/servidores');
+    const el = $('#grade-vitrine');
+    const ok = servidores.filter((s) => !s.erro || eu.admin);
+    if (!ok.length) return (el.innerHTML = '<div class="vazio">Nenhum servidor na vitrine ainda.</div>');
+    el.innerHTML = ok.map((s) => {
+      if (s.erro) return `<div class="srv"><div class="srv-corpo" style="padding-top:18px"><b>${esc(s.id)}</b><p class="dica">${esc(s.erro)}</p>
+        <button class="btn btn-perigo btn-mini" data-vt-tirar="${s.id}">Tirar</button></div></div>`;
+      const ico = s.icone ? `<img class="srv-icone" src="${esc(s.icone)}" alt="" />` : `<div class="srv-icone">${esc(s.nome.slice(0, 2).toUpperCase())}</div>`;
+      return `<article class="srv">
+        <div class="srv-banner" ${s.banner ? `style="background-image:url('${esc(s.banner)}')"` : ''}></div>
+        <div class="srv-corpo">${ico}
+          <div class="srv-nome">${esc(s.nome)}</div>
+          <div class="srv-desc">${s.descricao ? esc(s.descricao) : '<span class="sub">Servidor com bots da BOTS STORE.</span>'}</div>
+          <div class="srv-stats"><span><b>${s.membros ?? '—'}</b> membros</span>${s.online != null ? `<span class="on"><b>${s.online}</b> online</span>` : ''}<span><b>${s.bots}</b> bots</span></div>
+          <div class="srv-acoes">
+            ${s.convite ? `<a class="btn btn-pri btn-peq" href="${esc(s.convite)}" target="_blank" rel="noopener">Entrar no servidor</a>` : '<span class="badge cinza">Sem convite</span>'}
+            ${eu.admin ? `<button class="btn btn-sec btn-peq" data-vt-tirar="${s.id}" style="flex:0">Tirar</button>` : ''}
+          </div>
+        </div></article>`;
+    }).join('');
+  } catch {}
+}
+$('#form-vitrine').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  try {
+    await api('/api/admin/vitrine', { method: 'POST', body: { id: $('#vt-id').value } });
+    $('#vt-id').value = '';
+    toast('Servidor adicionado!');
+    carregarVitrine();
+  } catch (err) { toast(err.message, 'erro'); }
+});
+$('#grade-vitrine').addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-vt-tirar]');
+  if (!b || !confirm('Tirar esse servidor da vitrine?')) return;
+  try { await api(`/api/admin/vitrine/${b.dataset.vtTirar}`, { method: 'DELETE' }); carregarVitrine(); } catch (err) { toast(err.message, 'erro'); }
+});
+
 // ================= INÍCIO =================
 $('#ano').textContent = new Date().getFullYear();
 (async () => {
   try { await carregarUsuario(); } catch {}
   await carregarBots();
+  carregarVitrine();
   setInterval(carregarBots, 30000);
 })();

@@ -8,6 +8,7 @@ const cookieSession = require('cookie-session');
 const cfg = require('./config');
 const store = require('./store');
 const B = require('./bots');
+const S = require('./site');
 
 if (!cfg.SESSION_SECRET_DEFINIDO) console.warn('SESSION_SECRET não definido: todo mundo será deslogado a cada reinício.');
 
@@ -142,11 +143,13 @@ app.get('/auth/logout', (req, res) => {
 });
 
 // ================= API PÚBLICA =================
-app.get('/api/me', (req, res) => {
+app.get('/api/me', async (req, res) => {
   const user = req.session.user || null;
   const ehDono = ehAdmin(user);
   const out = {
     user,
+    membro: user ? await S.perfil(user.id).catch(() => null) : null,
+    meusBots: user ? S.botsDoUsuario(user.id).length : 0,
     admin: ehDono,
     entrou: req.session.entrou || null,
     motivo: ehDono ? req.session.motivo || null : null, // motivo técnico só pro dono
@@ -261,6 +264,85 @@ app.post('/api/admin/servidores/:id/sair', admin, rota(async (req, res) => {
 
 app.get('/api/admin/diagnostico', admin, rota(async (_req, res) => res.json(await B.diagnostico())));
 
+// ================= PAINEL DO CLIENTE =================
+const logado = (req, res, next) => (req.session.user ? next() : res.status(401).json({ erro: 'Entre com o Discord.' }));
+
+app.get('/api/meus-bots', logado, (req, res) => {
+  const lista = S.botsDoUsuario(req.session.user.id).map((c) => {
+    const bot = B.bots.get(c.slot);
+    return { ...c, bot: bot ? B.publico(bot) : null };
+  });
+  res.json({ bots: lista, agora: Date.now() });
+});
+
+app.patch('/api/meus-bots/:slot', logado, rota(async (req, res) => {
+  const slot = Number(req.params.slot);
+  const c = S.botsDoUsuario(req.session.user.id).find((x) => x.slot === slot);
+  if (!c) throw new Error('Esse bot não é seu.');
+  if (c.expiraEm <= Date.now()) throw new Error('O tempo desse bot acabou. Renove com a equipe.');
+  const bot = B.bots.get(slot);
+  if (!B.online(bot)) throw new Error('O bot está offline agora.');
+  const campos = {};
+  const b = req.body || {};
+  if (b.avatar !== undefined) {
+    if (!c.perms.avatar) throw new Error('Você não tem permissão pra trocar a foto.');
+    if (!ehImagem(b.avatar)) throw new Error('Imagem inválida.');
+    campos.avatar = b.avatar;
+  }
+  if (b.banner !== undefined) {
+    if (!c.perms.banner) throw new Error('Você não tem permissão pra trocar o banner.');
+    if (b.banner !== null && !ehImagem(b.banner)) throw new Error('Banner inválido.');
+    campos.banner = b.banner;
+  }
+  if (typeof b.bio === 'string') {
+    if (!c.perms.bio) throw new Error('Você não tem permissão pra trocar a bio.');
+    campos.bio = b.bio;
+  }
+  if (!Object.keys(campos).length) throw new Error('Nada pra alterar.');
+  await B.editarBot(bot, campos);
+  res.json({ ok: true, bot: B.publico(bot) });
+}));
+
+app.post('/api/meus-bots/:slot/pedidos', logado, rota(async (req, res) => {
+  res.json({ pedido: await S.novoPedido(req.session.user.id, Number(req.params.slot), req.body?.texto) });
+}));
+
+// ================= DONO: clientes, pedidos, comprovantes, vitrine =================
+app.get('/api/admin/clientes', admin, rota(async (_req, res) => res.json({ clientes: await S.listaClientes(), agora: Date.now() })));
+
+app.put('/api/admin/clientes/:slot', admin, rota(async (req, res) => {
+  const c = await S.definirCliente(Number(req.params.slot), req.body || {});
+  res.json({ ok: true, cliente: c });
+}));
+
+app.delete('/api/admin/clientes/:slot', admin, rota((req, res) => {
+  S.removerCliente(Number(req.params.slot));
+  res.json({ ok: true });
+}));
+
+app.patch('/api/admin/pedidos/:slot/:id', admin, rota(async (req, res) => {
+  res.json({ pedido: await S.responderPedido(Number(req.params.slot), req.params.id, req.body?.status, req.body?.resposta) });
+}));
+
+app.get('/api/admin/comprovantes', admin, rota(async (_req, res) => res.json({ comprovantes: await S.listaComprovantes() })));
+
+app.post('/api/admin/comprovantes/:id', admin, rota(async (req, res) => {
+  const reg = await S.decidirPeloSite(req.params.id, req.body?.acao, req.session.user.id);
+  res.json({ ok: true, status: reg.status });
+}));
+
+app.get('/api/servidores', rota(async (_req, res) => res.json({ servidores: await S.vitrine() })));
+
+app.post('/api/admin/vitrine', admin, rota(async (req, res) => {
+  S.addVitrine(req.body?.id);
+  res.json({ ok: true, servidores: await S.vitrine(true) });
+}));
+
+app.delete('/api/admin/vitrine/:id', admin, rota(async (req, res) => {
+  S.removerVitrine(req.params.id);
+  res.json({ ok: true });
+}));
+
 app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
 app.listen(cfg.PORT, () => console.log(`BOTS STORE rodando em ${cfg.PUBLIC_URL}`));
@@ -276,6 +358,7 @@ setInterval(() => {
 }, 5 * 60 * 1000);
 
 B.iniciar().catch((e) => console.error('Erro ao iniciar bots:', e));
+S.iniciar();
 
 process.on('SIGTERM', () => {
   B.desligarTodos();

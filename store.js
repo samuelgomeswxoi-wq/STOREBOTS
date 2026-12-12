@@ -10,7 +10,7 @@ const { Routes } = require('discord.js');
 const ARQUIVO = path.join(__dirname, 'data.json');
 const NOME = 'bots-store-data.json';
 
-const data = { desativados: [], keys: {}, licencas: {}, perfis: {}, bloqueios: {}, leitura: {}, convites: {}, pix: null };
+const data = { desativados: [], keys: {}, licencas: {}, perfis: {}, bloqueios: {}, leitura: {}, convites: {}, pix: null, comprovantes: {}, clientes: {}, vitrine: [] };
 
 let rest = null;
 let botId = null;

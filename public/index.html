@@ -30,11 +30,18 @@
 
     <div id="aviso" class="aviso escondido"></div>
 
+    <!-- MEUS BOTS (cliente) -->
+    <section id="meus-bots" class="secao escondido">
+      <div class="secao-topo"><h2>Meus bots</h2></div>
+      <div id="lista-meus" class="meus"></div>
+    </section>
+
     <!-- abas do dono -->
     <nav id="abas" class="abas escondido">
       <button class="aba ativa" data-aba="bots">Bots</button>
       <button class="aba" data-aba="keys">Keys</button>
       <button class="aba" data-aba="servidores">Servidores</button>
+      <button class="aba" data-aba="clientes">Clientes</button>
       <button class="aba" data-aba="config">Configuração</button>
     </nav>
 
@@ -98,6 +105,37 @@
         <div id="lista-convites" class="convites"></div>
       </div>
     </section>
+    <!-- CLIENTES (dono) -->
+    <section class="secao painel escondido" id="painel-clientes">
+      <div class="secao-topo"><h2>Comprovantes</h2><button class="btn btn-sec btn-peq" id="btn-rec-comp">Atualizar</button></div>
+      <div id="lista-comprovantes" class="comprovantes"></div>
+
+      <div class="secao-topo" style="margin-top:34px"><h2>Clientes dos bots</h2></div>
+      <form id="form-cliente" class="caixa form-linha">
+        <label>Bot<select id="cl-bot"></select><small>&nbsp;</small></label>
+        <label class="cresce">Usuário<input id="cl-user" placeholder="ID do Discord ou @usuario" required /><small>a pessoa precisa estar no servidor</small></label>
+        <label>Dias<input type="number" id="cl-dias" min="0" value="30" /><small id="cl-dias-dica">a partir de agora</small></label>
+        <div class="perms-box">
+          <span>Pode mudar:</span>
+          <label class="check"><input type="checkbox" id="cl-avatar" checked /> Foto</label>
+          <label class="check"><input type="checkbox" id="cl-banner" checked /> Banner</label>
+          <label class="check"><input type="checkbox" id="cl-bio" checked /> Bio</label>
+          <label class="check" title="Soma os dias no tempo que já tem"><input type="checkbox" id="cl-somar" /> Somar dias</label>
+        </div>
+        <button class="btn btn-pri" type="submit">Salvar cliente</button>
+      </form>
+      <div id="lista-clientes" class="clientes"></div>
+    </section>
+
+    <!-- VITRINE DE SERVIDORES (todos) -->
+    <section class="secao" id="vitrine">
+      <div class="secao-topo"><h2>Servidores com nossos bots</h2></div>
+      <form id="form-vitrine" class="caixa form-linha escondido">
+        <label class="cresce">ID do servidor<input id="vt-id" placeholder="1580760699091812374" required /><small>algum bot da loja precisa estar nele</small></label>
+        <button class="btn btn-pri" type="submit">Adicionar à vitrine</button>
+      </form>
+      <div id="grade-vitrine" class="grade-vitrine"><div class="vazio">Carregando servidores…</div></div>
+    </section>
   </main>
 
   <footer class="rodape">© <span id="ano"></span> BOTS STORE · Todos os direitos reservados</footer>
@@ -121,11 +159,11 @@
 
       <form id="form" class="form">
         <div id="titulo-massa" class="titulo-massa escondido"></div>
-        <label>Nome do bot (@)
+        <label id="linha-nome">Nome do bot (@)
           <div class="campo-arroba"><span>@</span><input id="inp-nome" maxlength="32" /></div>
           <small id="dica-nome">No Discord, o nome do bot e o @ são a mesma coisa. Dá pra trocar no máximo 2 vezes por hora.</small>
         </label>
-        <label>Bio (Sobre mim)
+        <label id="linha-bio">Bio (Sobre mim)
           <textarea id="inp-bio" maxlength="400" rows="5" placeholder="Escreva algo sobre o bot…"></textarea>
           <small><span id="cont-bio">0</span>/400 <span id="dica-bio"></span></small>
         </label>

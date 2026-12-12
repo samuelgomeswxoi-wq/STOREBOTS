@@ -66,7 +66,31 @@ const COMANDOS = [
     ],
   },
 ];
+COMANDOS.push({ name: 'cargos', description: 'Lista numerada de todos os cargos da BOTS STORE (clicáveis, sem marcar ninguém)', dm_permission: false });
 const NOMES = new Set(COMANDOS.map((c) => c.name));
+
+async function listaCargos(i) {
+  const linhas = [];
+  let n = 0;
+  for (const def of setup.CARGOS) {
+    const r = setup.acharCargo(i.guild, def);
+    const sep = def.nome.startsWith('~~~');
+    if (sep) { linhas.push(`\n**${def.nome}**`); continue; }
+    n++;
+    linhas.push(`\`${String(n).padStart(2, '0')}\` ${r ? `<@&${r.id}>` : `${def.nome} _(não criado — use /ligar)_`}`);
+  }
+  const texto = linhas.join('\n').trim();
+  // embed aceita 4096 caracteres; divide se passar
+  const partes = [];
+  let atual = '';
+  for (const l of texto.split('\n')) {
+    if ((atual + '\n' + l).length > 3900) { partes.push(atual); atual = ''; }
+    atual += (atual ? '\n' : '') + l;
+  }
+  if (atual) partes.push(atual);
+  const embeds = partes.map((p, k) => new EmbedBuilder().setColor(COR).setTitle(k === 0 ? `📋 Cargos da BOTS STORE (${n})` : null).setDescription(p));
+  return i.reply({ embeds: embeds.slice(0, 10), allowedMentions: { parse: [] } });
+}
 
 // ================= PIX (BR Code) =================
 const semAcento = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '');
@@ -101,6 +125,7 @@ function lerValor(txt) {
   if (!txt) return null;
   let s = String(txt).replace(/[^\d,.]/g, '');
   if (s.includes(',')) s = s.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, ''); // 5.000 = cinco mil
   const n = Number(s);
   return Number.isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : NaN;
 }
@@ -202,63 +227,103 @@ async function comprovante(i) {
   const nome = `comprovante.${ext}`;
   const buf = await baixar(a);
   const ehImg = tipo.startsWith('image/');
+  const id = crypto.randomBytes(4).toString('hex').toUpperCase();
 
   const embed = new EmbedBuilder()
     .setColor(0xf59e0b)
     .setTitle('🧾 Comprovante enviado')
-    .setDescription(`<@${i.user.id}> enviou o comprovante. A equipe vai conferir e confirmar aqui.${obs ? `\n**Obs:** ${obs}` : ''}`)
+    .setDescription(`<@${i.user.id}> enviou o comprovante **#${id}**. Aguarde a confirmação.${obs ? `\n**Obs:** ${obs}` : ''}`)
     .setTimestamp();
   if (ehImg) embed.setImage(`attachment://${nome}`);
   await i.editReply({ embeds: [embed], files: [{ attachment: buf, name: nome }] });
 
-  // manda pra equipe conferir
+  const reg = { id, userId: i.user.id, username: i.user.username, guildId: i.guildId, canalId: i.channelId, em: Date.now(), status: 'aguardando', obs, staff: null, historico: [] };
+  store.data.comprovantes = store.data.comprovantes || {};
+  store.data.comprovantes[id] = reg;
+
   const canal = com.acharTexto(i.guild, 'comprovantes') || com.acharTexto(i.guild, 'logs');
   if (canal) {
     const e2 = EmbedBuilder.from(embed)
-      .setTitle('🧾 Comprovante pra conferir')
-      .setDescription(`**Cliente:** <@${i.user.id}> (\`${i.user.id}\`)\n**Canal:** ${i.channel}${obs ? `\n**Obs:** ${obs}` : ''}`);
-    await canal.send({
-      embeds: [e2],
-      files: [{ attachment: buf, name: nome }],
-      components: [
-        new ActionRowBuilder().addComponents(
-          new ButtonBuilder().setCustomId(`cp:ok:${i.user.id}:${i.channelId}`).setLabel('Aprovar').setEmoji('✅').setStyle(ButtonStyle.Success),
-          new ButtonBuilder().setCustomId(`cp:nao:${i.user.id}:${i.channelId}`).setLabel('Recusar').setEmoji('❌').setStyle(ButtonStyle.Danger)
-        ),
-      ],
-    });
+      .setTitle(`🧾 Comprovante #${id} pra conferir`)
+      .setDescription(`**Cliente:** <@${i.user.id}> (\`${i.user.id}\`)\n**Canal:** ${i.channel}${obs ? `\n**Obs:** ${obs}` : ''}\n\nSó o dono pode decidir.`);
+    const msg = await canal.send({ embeds: [e2], files: [{ attachment: buf, name: nome }], components: [botoesComprovante(id)] });
+    reg.staff = { canalId: canal.id, msgId: msg.id };
   }
+  store.salvar();
+}
+
+function botoesComprovante(id) {
+  return new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`cp:ok:${id}`).setLabel('Aprovar').setEmoji('✅').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`cp:pend:${id}`).setLabel('Deixar pendente').setEmoji('⏳').setStyle(ButtonStyle.Secondary),
+    new ButtonBuilder().setCustomId(`cp:nao:${id}`).setLabel('Cancelar').setEmoji('❌').setStyle(ButtonStyle.Danger)
+  );
+}
+
+const TEXTO_PENDENTE = '⏳ Seu pagamento está em análise. **Aguarde o usuário do PIX ficar on em até 3 horas.**';
+
+// usada pelo botão do Discord e pelo site
+async function decidir(guild, id, acao, porId) {
+  const reg = store.data.comprovantes?.[id];
+  if (!reg) throw new Error('Comprovante não encontrado.');
+  if (!['ok', 'pend', 'nao'].includes(acao)) throw new Error('Ação inválida.');
+  if (reg.status === 'aprovado' || reg.status === 'cancelado') throw new Error(`Esse comprovante já foi ${reg.status}.`);
+
+  reg.status = acao === 'ok' ? 'aprovado' : acao === 'pend' ? 'pendente' : 'cancelado';
+  reg.historico.push({ status: reg.status, por: porId, em: Date.now() });
+  store.salvar();
+
+  if (acao === 'ok') {
+    const cargo = setup.acharCargo(guild, setup.CARGOS.find((c) => c.k === 'pago'));
+    if (cargo) await guild.client.rest.put(Routes.guildMemberRole(guild.id, reg.userId, cargo.id), { reason: 'Pagamento aprovado' }).catch(() => {});
+  }
+
+  // atualiza a mensagem da staff
+  if (reg.staff) {
+    const canal = guild.channels.cache.get(reg.staff.canalId);
+    const msg = canal && (await canal.messages.fetch(reg.staff.msgId).catch(() => null));
+    if (msg) {
+      const cor = { aprovado: 0x22c55e, pendente: 0x94a3b8, cancelado: 0xef4444 }[reg.status];
+      const rot = { aprovado: '✅ Aprovado', pendente: '⏳ Pendente', cancelado: '❌ Cancelado' }[reg.status];
+      const e = EmbedBuilder.from(msg.embeds[0]).setColor(cor);
+      const campos = (e.data.fields || []).filter((f) => !/Aprovado|Pendente|Cancelado/.test(f.name));
+      e.setFields(...campos, { name: rot, value: `por <@${porId}> <t:${Math.floor(Date.now() / 1000)}:R>` });
+      await msg.edit({ embeds: [e], components: reg.status === 'pendente' ? [botoesComprovante(id)] : [] }).catch(() => {});
+    }
+  }
+
+  const textos = {
+    aprovado: `✅ <@${reg.userId}>, seu pagamento **#${id}** foi **confirmado**! Você recebeu o cargo **CLIENTE BOT PAGO**. Já já seu bot fica pronto.`,
+    pendente: `<@${reg.userId}> ${TEXTO_PENDENTE}`,
+    cancelado: `❌ <@${reg.userId}>, o pagamento **#${id}** foi **cancelado**. Se achar que é um erro, fale com a equipe aqui.`,
+  };
+  const origem = guild.channels.cache.get(reg.canalId);
+  if (origem) await origem.send({ content: textos[reg.status], allowedMentions: { users: [reg.userId] } }).catch(() => {});
+
+  // aviso no privado
+  const dmTxt = {
+    aprovado: `✅ **BOTS STORE** · Seu pagamento **#${id}** foi confirmado! Obrigado pela compra.`,
+    pendente: `**BOTS STORE** · Comprovante **#${id}**\n${TEXTO_PENDENTE}`,
+    cancelado: `❌ **BOTS STORE** · Seu pagamento **#${id}** foi cancelado. Fale com a equipe no ticket se precisar.`,
+  }[reg.status];
+  const u = await guild.client.users.fetch(reg.userId).catch(() => null);
+  await u?.send(dmTxt).catch(() => {});
+
+  com.log(guild, `🧾 **Comprovante #${id} ${reg.status}** · cliente <@${reg.userId}> · por <@${porId}>`);
+  return reg;
 }
 
 async function decidirComprovante(i, ctx) {
-  if (!com.ehStaff(i, ctx)) return i.reply({ content: 'Só a equipe de atendimento pode confirmar pagamentos.', flags: EF });
-  const [, acao, clienteId, canalId] = i.customId.split(':');
-  const ok = acao === 'ok';
-  await i.deferUpdate();
-
-  if (ok) {
-    const def = setup.CARGOS.find((c) => c.k === 'pago');
-    const cargo = setup.acharCargo(i.guild, def);
-    if (cargo) await i.guild.client.rest.put(Routes.guildMemberRole(i.guild.id, clienteId, cargo.id), { reason: `Pagamento aprovado por ${i.user.username}` }).catch(() => {});
+  if (!ctx.ehDonoDiscord(i.user)) return i.reply({ content: 'Só o dono pode aprovar, deixar pendente ou cancelar pagamentos.', flags: EF });
+  const partes = i.customId.split(':');
+  if (partes.length !== 3) return i.reply({ content: 'Esse é um comprovante antigo. Peça pro cliente mandar o /comprovante de novo.', flags: EF });
+  await i.deferReply({ flags: EF });
+  try {
+    const reg = await decidir(i.guild, partes[2], partes[1], i.user.id);
+    await i.editReply(`Comprovante #${reg.id}: **${reg.status}**.`);
+  } catch (e) {
+    await i.editReply(`⚠️ ${e.message}`);
   }
-
-  const e = EmbedBuilder.from(i.message.embeds[0])
-    .setColor(ok ? 0x22c55e : 0xef4444)
-    .addFields({ name: ok ? '✅ Aprovado' : '❌ Recusado', value: `por <@${i.user.id}> <t:${Math.floor(Date.now() / 1000)}:R>` });
-  await i.message.edit({ embeds: [e], components: [] }).catch(() => {});
-
-  const origem = i.guild.channels.cache.get(canalId);
-  if (origem) {
-    await origem
-      .send({
-        content: ok
-          ? `✅ <@${clienteId}>, seu pagamento foi **confirmado** por <@${i.user.id}>! Você recebeu o cargo **CLIENTE BOT PAGO**. Já já você recebe sua key.`
-          : `❌ <@${clienteId}>, não conseguimos confirmar seu pagamento. Confira o comprovante ou fale com a equipe aqui.`,
-        allowedMentions: { users: [clienteId] },
-      })
-      .catch(() => {});
-  }
-  com.log(i.guild, `🧾 **Comprovante ${ok ? 'aprovado' : 'recusado'}** · cliente <@${clienteId}> · por <@${i.user.id}>`);
 }
 
 // ---------- /bot ----------
@@ -331,6 +396,8 @@ async function comando(i, ctx) {
       return comprovante(i, ctx);
     case 'bot':
       return comandoBot(i, ctx);
+    case 'cargos':
+      return listaCargos(i);
   }
 }
 
@@ -341,4 +408,4 @@ async function componente(i, ctx) {
   if (i.isModalSubmit() && id === 'bm:enviar') return enviarBot(i);
 }
 
-module.exports = { COMANDOS, NOMES, comando, componente, brCode, crc16, lerValor, normalizarChave };
+module.exports = { COMANDOS, NOMES, comando, componente, brCode, crc16, lerValor, normalizarChave, decidir };
