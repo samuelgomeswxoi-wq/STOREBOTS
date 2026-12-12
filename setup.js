@@ -17,6 +17,39 @@ const MOD = [P.ModerateMembers, P.ManageMessages, P.ManageThreads, P.ManageNickn
 const ADM = [...MOD, P.BanMembers, P.ManageChannels, P.ViewAuditLog, P.MentionEveryone, P.DeafenMembers, P.ManageEvents];
 const GER = [...ADM, P.ManageRoles, P.ManageGuild, P.ManageWebhooks, P.ManageGuildExpressions];
 
+// ---------------- áreas da equipe (4 níveis cada) ----------------
+const AREAS = [
+  { k: 'atend', emoji: '🎧', nome: 'ATENDENTE', cor: 0x0ea5e9, ticket: true },
+  { k: 'vendas', emoji: '💰', nome: 'VENDEDOR', cor: 0xeab308, ticket: true },
+  { k: 'suptec', emoji: '🛠️', nome: 'SUPORTE TÉCNICO', cor: 0x14b8a6, ticket: true },
+  { k: 'prog', emoji: '💻', nome: 'PROGRAMADOR', cor: 0x6366f1 },
+  { k: 'design', emoji: '🎨', nome: 'DESIGNER', cor: 0xec4899 },
+  { k: 'divulg', emoji: '📣', nome: 'DIVULGADOR', cor: 0xf97316 },
+  { k: 'eventos', emoji: '🎉', nome: 'EVENTOS', cor: 0xa855f7 },
+  { k: 'recrut', emoji: '🧲', nome: 'RECRUTADOR', cor: 0x22c55e },
+  { k: 'parcer', emoji: '🤝', nome: 'PARCERIAS', cor: 0x84cc16 },
+  { k: 'social', emoji: '📱', nome: 'SOCIAL MEDIA', cor: 0xf43f5e },
+];
+// de cima pra baixo
+const NIVEIS = [
+  { k: 'chefe', nome: 'CHEFE', clarear: 0, extra: () => [P.ManageMessages, P.ManageThreads, P.ModerateMembers, P.MoveMembers, P.MuteMembers, P.ViewAuditLog] },
+  { k: 'senior', nome: 'SÊNIOR', clarear: 0.22, extra: () => [P.ManageMessages, P.ManageThreads] },
+  { k: 'junior', nome: 'JÚNIOR', clarear: 0.42, extra: () => [] },
+  { k: 'tester', nome: 'TESTER', clarear: 0.6, extra: () => [] },
+];
+function clarear(cor, f) {
+  const r = (cor >> 16) & 255, g = (cor >> 8) & 255, b = cor & 255;
+  const m = (c) => Math.round(c + (255 - c) * f);
+  return (m(r) << 16) | (m(g) << 8) | m(b);
+}
+function gerarAreas() {
+  const out = [];
+  for (const a of AREAS)
+    for (const n of NIVEIS)
+      out.push({ k: `${a.k}_${n.k}`, nome: `${a.emoji} ${a.nome} ${n.nome}`, cor: clarear(a.cor, n.clarear), hoist: true, perms: [...BASE, ...n.extra()], area: a.k, ticket: !!a.ticket });
+  return out;
+}
+
 // ordem de cima pra baixo, igual ao servidor
 const CARGOS = [
   { k: 'ceo', prefixo: 'ceo', nome: 'CEO (NÃO DAR A NINGUÉM)', cor: 0xffffff, hoist: true, perms: [P.Administrator] },
@@ -27,6 +60,8 @@ const CARGOS = [
   { k: 'mod', nome: 'MODERADORES', cor: 0xff0000, hoist: true, perms: [...BASE, ...MOD] },
   { k: 'sup', nome: 'SUPERVISORES', cor: 0xff7a00, hoist: true, perms: [...BASE, ...MOD, P.ViewAuditLog] },
   { k: 'adm', nome: 'ADMINISTRADORES', cor: 0xe11d1d, hoist: true, perms: [...BASE, ...ADM] },
+  { k: 'separeas', prefixo: 'areas', nome: '~~~ÁREAS~~~', cor: 0x99aab5, hoist: false, perms: [] },
+  ...gerarAreas(),
   { k: 'gratis', prefixo: 'clientebotgrat', nome: 'CLIENTE BOT GRÁTIS', cor: 0x1f8b4c, hoist: true, perms: [...BASE] },
   { k: 'pago', nome: 'CLIENTE BOT PAGO', cor: 0xc27c0e, hoist: true, perms: [...BASE] },
   { k: 'sepbots', prefixo: 'botsdisponiv', nome: '~~~BOTS DISPONÍVEIS~~~', cor: 0x4b00ff, hoist: true, perms: [] },
@@ -49,6 +84,9 @@ function acharCargo(guild, def) {
 // ---------------- canais ----------------
 // modos de acesso
 const STAFF = ['ceo', 'subceo', 'dev', 'gerencia', 'mod', 'sup', 'adm'];
+// toda a equipe (liderança + áreas) e quem atende ticket
+const EQUIPE = [...STAFF, ...CARGOS.filter((c) => c.area).map((c) => c.k)];
+const TICKET = [...STAFF, ...CARGOS.filter((c) => c.ticket).map((c) => c.k)];
 const ALTA = ['ceo', 'subceo', 'dev'];
 const LER = [P.ViewChannel, P.ReadMessageHistory];
 const FALAR = [P.SendMessages, P.AddReactions, P.AttachFiles, P.EmbedLinks, P.Connect, P.Speak];
@@ -87,7 +125,7 @@ const ESTRUTURA = [
   },
   {
     categoria: '🎫 TICKETS',
-    acesso: 'staff',
+    acesso: 'tickets',
     canais: [],
   },
   {
@@ -109,6 +147,7 @@ const ESTRUTURA = [
     acesso: 'staff',
     canais: [
       { nome: '🛡️・chat-staff' },
+      { nome: '🧾・comprovantes', acesso: 'tickets' },
       { nome: '📋・logs' },
       { nome: '🔑・keys', acesso: 'keys', msg: 'keys' },
       { nome: '🔊 Reunião', voz: true },
@@ -125,7 +164,7 @@ function overwrites(guild, ids, acesso, meId, ehBackup, backupBotId) {
   const everyone = guild.roles.everyone.id;
   const o = [];
   const add = (id, allow = [], deny = [], type = 0) => id && o.push({ id, type, allow, deny });
-  const staff = (extra = []) => STAFF.forEach((k) => add(ids[k], [...LER, ...FALAR, ...extra]));
+  const staff = (extra = []) => EQUIPE.forEach((k) => add(ids[k], [...LER, ...FALAR, ...extra]));
 
   switch (acesso) {
     case 'publico-leitura':
@@ -168,6 +207,10 @@ function overwrites(guild, ids, acesso, meId, ehBackup, backupBotId) {
       add(everyone, [], [P.ViewChannel]);
       staff();
       break;
+    case 'tickets':
+      add(everyone, [], [P.ViewChannel]);
+      TICKET.forEach((k) => add(ids[k], [...LER, ...FALAR]));
+      break;
     case 'keys':
       add(everyone, [], [P.ViewChannel]);
       add(ids.permkey, [...LER, ...FALAR, P.UseApplicationCommands]);
@@ -178,7 +221,7 @@ function overwrites(guild, ids, acesso, meId, ehBackup, backupBotId) {
       ALTA.forEach((k) => add(ids[k], [...LER, ...FALAR]));
       break;
   }
-  if (ehBackup || acesso === 'alta' || acesso === 'staff' || acesso === 'keys') add(meId, [...LER, P.SendMessages, P.AttachFiles, P.ManageChannels], [], 1);
+  if (ehBackup || ['alta', 'staff', 'keys', 'tickets'].includes(acesso)) add(meId, [...LER, P.SendMessages, P.AttachFiles, P.ManageChannels], [], 1);
   if (ehBackup && backupBotId && backupBotId !== meId) add(backupBotId, [...LER, P.SendMessages, P.AttachFiles], [], 1);
   // junta overwrites repetidos do mesmo id
   const m = new Map();
@@ -389,4 +432,4 @@ async function montarServidor(guild, me, botsDaLoja, progresso = () => {}, backu
   return { ...rel, ids };
 }
 
-module.exports = { montarServidor, acharCargo, CARGOS, STAFF, norm };
+module.exports = { montarServidor, acharCargo, CARGOS, STAFF, EQUIPE, TICKET, AREAS, norm };

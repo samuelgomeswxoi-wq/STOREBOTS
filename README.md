@@ -89,3 +89,17 @@ O botão **Comprar** dos planos também abre ticket já com o nome do plano.
 
 ## /bk
 Bloqueia o canal atual na hora. Use /bk de novo no mesmo canal pra desbloquear.
+
+## Cargos de área (criados pelo /ligar)
+10 áreas × 4 níveis (CHEFE, SÊNIOR, JÚNIOR, TESTER), abaixo de ~~~ÁREAS~~~:
+🎧 ATENDENTE · 💰 VENDEDOR · 🛠️ SUPORTE TÉCNICO · 💻 PROGRAMADOR · 🎨 DESIGNER · 📣 DIVULGADOR · 🎉 EVENTOS · 🧲 RECRUTADOR · 🤝 PARCERIAS · 📱 SOCIAL MEDIA
+- Todos veem a categoria STAFF. ATENDENTE, VENDEDOR e SUPORTE TÉCNICO (todos os níveis) atendem tickets e aprovam comprovantes.
+- SÊNIOR: apagar mensagens. CHEFE: apagar mensagens, castigo, mover/mutar na call, auditoria.
+
+## Pagamento
+- `/configpix chave nome cidade` (só o dono, uma vez). Telefone no formato +5511999999999.
+- `/notinha valor produto cliente` gera PIX chave + copia e cola (com o valor) + QR Code + botão de copiar pro celular.
+- `/comprovante imagem` o cliente manda o print; vai pro #comprovantes com Aprovar/Recusar. Aprovar dá o cargo CLIENTE BOT PAGO.
+
+## /bot (só o dono)
+Abre uma caixa pra escrever (pode pular linha). Opções: canal, imagem, cargo pra marcar, embed.

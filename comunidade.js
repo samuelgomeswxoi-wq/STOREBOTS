@@ -90,11 +90,13 @@ const COMANDOS = [
 const NOMES = new Set(COMANDOS.map((c) => c.name));
 
 // ================= UTIL =================
-function idsStaff(guild) {
-  return setup.CARGOS.filter((c) => setup.STAFF.includes(c.k))
+function idsDe(guild, chaves) {
+  return setup.CARGOS.filter((c) => chaves.includes(c.k))
     .map((c) => setup.acharCargo(guild, c)?.id)
     .filter(Boolean);
 }
+const idsStaff = (guild) => idsDe(guild, setup.STAFF);
+const idsTicket = (guild) => idsDe(guild, setup.TICKET);
 
 function cargosDoMembro(member) {
   if (!member) return [];
@@ -105,7 +107,7 @@ function cargosDoMembro(member) {
 function ehStaff(i, ctx) {
   if (ctx.ehDonoDiscord(i.user)) return true;
   if (i.memberPermissions?.has(P.ManageMessages)) return true;
-  const staff = idsStaff(i.guild);
+  const staff = idsTicket(i.guild);
   return cargosDoMembro(i.member).some((r) => staff.includes(r));
 }
 
@@ -164,7 +166,7 @@ async function categoriaTickets(guild, meId) {
     type: ChannelType.GuildCategory,
     permissionOverwrites: [
       { id: guild.roles.everyone.id, type: 0, deny: [P.ViewChannel] },
-      ...idsStaff(guild).map((id) => ({ id, type: 0, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory] })),
+      ...idsTicket(guild).map((id) => ({ id, type: 0, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory] })),
       { id: meId, type: 1, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.ManageChannels] },
     ],
   });
@@ -189,7 +191,7 @@ async function abrirTicket(i, tipo) {
     permissionOverwrites: [
       { id: guild.roles.everyone.id, type: 0, deny: [P.ViewChannel] },
       { id: i.user.id, type: 1, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks, P.AddReactions] },
-      ...idsStaff(guild).map((id) => ({ id, type: 0, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks] })),
+      ...idsTicket(guild).map((id) => ({ id, type: 0, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks] })),
       { id: meId, type: 1, allow: [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.ManageChannels, P.EmbedLinks, P.AttachFiles] },
     ],
   });
@@ -540,4 +542,4 @@ async function componente(i, ctx) {
   }
 }
 
-module.exports = { COMANDOS, NOMES, comando, componente, painelTicket, reaplicarLeitura };
+module.exports = { COMANDOS, NOMES, comando, componente, painelTicket, reaplicarLeitura, idsTicket, ehStaff, acharTexto, log };

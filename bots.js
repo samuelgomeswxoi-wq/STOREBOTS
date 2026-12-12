@@ -17,6 +17,7 @@ const store = require('./store');
 const setup = require('./setup');
 const comunidade = require('./comunidade');
 const membros = require('./membros');
+const loja = require('./loja');
 
 const bots = new Map(); // slot -> { slot, token, id, client, status, bio }
 const pendentes = new Map(); // `${slot}:${guildId}` -> { timer, guildId, nome, slot, ate }
@@ -133,7 +134,7 @@ function cargoMembro(guild) {
 
 async function registrarComandos(bot) {
   try {
-    const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS] : COMANDOS;
+    const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS, ...loja.COMANDOS] : COMANDOS;
     await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body });
   } catch (e) {
     console.error(`[bot ${bot.slot}] não registrei os comandos: ${e.message}`);
@@ -404,6 +405,8 @@ async function tratarComando(bot, i) {
   const ctx = { ehDonoDiscord };
   if (bot === botComandos()) {
     if ((i.isButton() || i.isModalSubmit()) && /^(tk|pl):/.test(i.customId)) return comunidade.componente(i, ctx);
+    if ((i.isButton() || i.isModalSubmit()) && /^(nt|cp|bm):/.test(i.customId)) return loja.componente(i, ctx);
+    if (i.isChatInputCommand() && loja.NOMES.has(i.commandName)) return loja.comando(i, ctx);
     if (i.isChatInputCommand() && comunidade.NOMES.has(i.commandName)) return comunidade.comando(i, ctx);
     if (i.isChatInputCommand() && membros.NOMES.has(i.commandName)) return membros.comando(i, ctx);
   }
