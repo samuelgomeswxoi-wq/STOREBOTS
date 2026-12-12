@@ -113,6 +113,6 @@ Abre uma caixa pra escrever (pode pular linha). Opções: canal, imagem, cargo p
 ## Sistemas do BOT1 (pro cliente usar no servidor dele)
 Só o BOT1 tem (mude com a variável opcional `BOTS_SISTEMAS`, ex: `1,3`).
 **Obrigatório:** ligar "Intenção dos membros do servidor" no Developer Portal do BOT1.
-- `/ticket configurar categoria equipe logs` e `/ticket painel` (botão → motivo → canal privado; Assumir/Fechar; logs).
+- Ticket: `/ticket geral` (equipe, logs, categoria padrão) · `/ticket adicionar|editar|remover|tipos` (até 25 tipos, cada um com categoria e equipe próprias) · `/ticket aparencia` (título, texto, banner, cor, menu ou botões) · `/ticket painel`. Os painéis postados se atualizam sozinhos. Padrão: Atendimento Geral, Recursos, Comando, Alistamento com o texto "FAVOR DONO DO SERVIDOR CONFIGURAR AQUI".
 - `/boasvindas configurar entrada saida cargo mensagem imagem`, `/boasvindas testar`, `/boasvindas desativar`. Texto aceita {membro} {servidor} {total}.
 - `/embed criar canal cor imagem miniatura cargo` e `/embed editar link`.

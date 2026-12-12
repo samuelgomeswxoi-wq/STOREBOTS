@@ -417,7 +417,8 @@ async function tratarComando(bot, i) {
   if (!i.guildId) return;
   const ctx = { ehDonoDiscord };
   if (temSistemas(bot)) {
-    if ((i.isButton() || i.isModalSubmit()) && /^(ct|ce):/.test(i.customId)) return cliente.componente(bot, i);
+    if (i.isAutocomplete() && cliente.NOMES.has(i.commandName)) return cliente.autocompletar(bot, i);
+    if ((i.isButton() || i.isModalSubmit() || i.isStringSelectMenu()) && /^(ct|ce):/.test(i.customId)) return cliente.componente(bot, i);
     if (i.isChatInputCommand() && cliente.NOMES.has(i.commandName)) return cliente.comando(bot, i);
   }
   if (bot === botComandos()) {
