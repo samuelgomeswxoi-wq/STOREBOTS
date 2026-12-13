@@ -19,6 +19,7 @@ const comunidade = require('./comunidade');
 const membros = require('./membros');
 const loja = require('./loja');
 const cliente = require('./cliente');
+const ticketpro = require('./ticketpro');
 
 const bots = new Map(); // slot -> { slot, token, id, client, status, bio }
 const pendentes = new Map(); // `${slot}:${guildId}` -> { timer, guildId, nome, slot, ate }
@@ -45,7 +46,8 @@ function botComandos() {
 }
 
 // bots que têm os sistemas de cliente (ticket, boas-vindas, embed)
-const temSistemas = (bot) => !!bot && bot.slot > 0 && cfg.BOTS_SISTEMAS.includes(bot.slot);
+const temTicketPro = (bot) => !!bot && bot.slot > 0 && cfg.BOTS_TICKETPRO.includes(bot.slot);
+const temSistemas = (bot) => !!bot && bot.slot > 0 && cfg.BOTS_SISTEMAS.includes(bot.slot) && !temTicketPro(bot);
 
 function online(bot) {
   return bot && bot.client && bot.status === 'online';
@@ -144,7 +146,7 @@ function cargoMembro(guild) {
 
 async function registrarComandos(bot) {
   try {
-    const lojaCmds = temSistemas(bot) ? cliente.COMANDOS : [];
+    const lojaCmds = temTicketPro(bot) ? ticketpro.COMANDOS : temSistemas(bot) ? cliente.COMANDOS : [];
     const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS, ...loja.COMANDOS, ...require('./ia').COMANDOS, ...lojaCmds] : [...COMANDOS, ...lojaCmds];
     await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body });
   } catch (e) {
@@ -427,6 +429,11 @@ async function removerLicenca(guildId, sair) {
 async function tratarComando(bot, i) {
   if (!i.guildId) return;
   const ctx = { ehDonoDiscord };
+  if (temTicketPro(bot)) {
+    if (i.isAutocomplete() && ticketpro.NOMES.has(i.commandName)) return ticketpro.autocompletar(bot, i);
+    if ((i.isButton() || i.isModalSubmit() || i.isStringSelectMenu() || i.isUserSelectMenu()) && /^tp:/.test(i.customId)) return ticketpro.componente(bot, i);
+    if (i.isChatInputCommand() && ticketpro.NOMES.has(i.commandName)) return ticketpro.comando(bot, i);
+  }
   if (temSistemas(bot)) {
     if (i.isAutocomplete() && cliente.NOMES.has(i.commandName)) return cliente.autocompletar(bot, i);
     if ((i.isButton() || i.isModalSubmit() || i.isStringSelectMenu()) && /^(ct|ce):/.test(i.customId)) return cliente.componente(bot, i);
@@ -622,7 +629,7 @@ async function diagnostico() {
   const bc = botComandos();
   if (online(bc) || bc?.semMembros) add(!bc.semMembros, 'Entrada, saída e convites',
     bc.semMembros ? `Ligue "Server Members Intent" no Developer Portal do ${bc.client?.user?.username || 'bot dos comandos'} (aba Bot → Privileged Gateway Intents) e reinicie o site.` : 'OK');
-  add(!!process.env.GEMINI_API_KEY, 'store.ai: chave do Gemini', process.env.GEMINI_API_KEY ? 'OK' : 'Crie a chave em aistudio.google.com e coloque em GEMINI_API_KEY no Render.');
+  add(!!process.env.GEMINI_API_KEY, 'store.ai online', process.env.GEMINI_API_KEY ? 'OK' : 'Falta a GEMINI_API_KEY no Render.');
   if (bc) add(!bc.semConteudo, 'store.ai: ler mensagens nos canais', bc.semConteudo ? 'Ligue "Intenção de conteúdo de mensagem" no Developer Portal do bot oficial. Sem ela, a store.ai só responde quando é marcada.' : 'OK');
   const semIntent = [...bots.values()].filter((b) => temSistemas(b) && b.semMembros).map((b) => `TOKEN_${b.slot}`);
   add(!semIntent.length, `Entrada/saída do ${cfg.BOTS_SISTEMAS.map((n) => 'BOT' + n).join(', ')} (/boasvindas)`,

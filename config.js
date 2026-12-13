@@ -32,5 +32,7 @@ module.exports = {
   // número do TOKEN do bot que fica com os comandos gerais (/ligar, tickets, /plano…). Padrão: o principal
   // bots da loja que têm /ticket, /boasvindas e /embed (números dos TOKEN). Padrão: só o BOT1
   BOTS_SISTEMAS: lista(process.env.BOTS_SISTEMAS || '1').map(Number).filter((n) => n > 0),
+  // bots com o ticket completo (painéis, atendimento numerado, transcript) e /cargos. Padrão: só o BOT12
+  BOTS_TICKETPRO: lista(process.env.BOTS_TICKETPRO || '12').map(Number).filter((n) => n > 0),
   BOT_COMANDOS: Number(String(process.env.BOT_COMANDOS || '').replace(/\D/g, '')) || 0,
 };

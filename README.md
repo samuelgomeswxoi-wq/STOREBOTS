@@ -124,3 +124,12 @@ Só o BOT1 tem (mude com a variável opcional `BOTS_SISTEMAS`, ex: `1,3`).
 - Discord: `/ia canal` libera canais; `/ia autorizar @pessoa plano`; `/ia remover`; `/ia lista`. Fora dos canais liberados, responde só quando marcada.
 - Planos por dia: FREE 20 msgs/3 códigos · MÉDIO 60/12 · MEGA 1300/50. Dono é ilimitado. Zera à meia-noite (Brasília).
 - Conversa e código: plano grátis do Gemini. Imagens da internet: Openverse (grátis). Criar/editar imagem: precisa de cobrança ativa no Google AI Studio.
+
+## Ticket completo do BOT12 (variável opcional `BOTS_TICKETPRO`, padrão `12`)
+**Developer Portal do BOT12:** ligue "Intenção de conteúdo de mensagem" (pro transcript ter o texto das mensagens).
+- `/ticket painel criar · editar · opcao · editar-opcao · remover-opcao · postar · apagar` — vários painéis, menu ou botões, banner, cor.
+- `/ticket permissao cargo ver atender` — quem vê e quem atende (sem cargo = lista).
+- `/ticket config logs categoria espera fechar_em` — transcripts, categoria, tempo de espera (padrão 15 min), segundos até apagar (padrão 30).
+- `/ticket resumo`.
+- No ticket: Assumir atendimento · Renomear · Marcar resolvido (confirma, gera transcript HTML no log e manda pro cliente) · Mais ações (adicionar/remover membro, chamar o usuário, devolver pra fila).
+- `/cargos` lista todos os cargos do servidor (só o dono do servidor e o dono da BOTS STORE).
