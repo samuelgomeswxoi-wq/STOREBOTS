@@ -9,6 +9,7 @@ const cfg = require('./config');
 const store = require('./store');
 const B = require('./bots');
 const S = require('./site');
+const IA = require('./ia');
 
 if (!cfg.SESSION_SECRET_DEFINIDO) console.warn('SESSION_SECRET não definido: todo mundo será deslogado a cada reinício.');
 
@@ -340,6 +341,62 @@ app.post('/api/admin/vitrine', admin, rota(async (req, res) => {
 
 app.delete('/api/admin/vitrine/:id', admin, rota(async (req, res) => {
   S.removerVitrine(req.params.id);
+  res.json({ ok: true });
+}));
+
+// ================= store.ai =================
+app.get('/ia', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'ia.html')));
+
+app.get('/api/ia/estado', logado, (req, res) => res.json(IA.estado(req.session.user.id, req.session.user.username)));
+
+app.post('/api/ia/pedir', logado, rota(async (req, res) => {
+  await IA.pedirAcesso(req.session.user, req.body || {});
+  res.json({ ok: true, estado: IA.estado(req.session.user.id, req.session.user.username) });
+}));
+
+app.get('/api/ia/conversas', logado, (req, res) => res.json({ conversas: IA.listaConversas(req.session.user.id) }));
+
+app.get('/api/ia/conversas/:id', logado, (req, res) => {
+  const c = IA.pegarConversa(req.session.user.id, req.params.id);
+  if (!c) return res.status(404).json({ erro: 'Conversa não encontrada.' });
+  res.json({ conversa: c });
+});
+
+app.delete('/api/ia/conversas/:id', logado, (req, res) => {
+  IA.apagarConversa(req.session.user.id, req.params.id);
+  res.json({ ok: true });
+});
+
+const iaOcupado = new Set();
+app.post('/api/ia/chat', logado, async (req, res) => {
+  const uid = req.session.user.id;
+  if (iaOcupado.has(uid)) return res.status(429).json({ erro: 'Espere a resposta anterior terminar.' });
+  iaOcupado.add(uid);
+  try {
+    res.json(await IA.chatSite(req.session.user, req.body || {}));
+  } catch (e) {
+    res.status(e.codigo === 'sem_acesso' ? 403 : e.codigo === 'limite' ? 429 : 400).json({ erro: e.message, codigo: e.codigo || null });
+  } finally {
+    iaOcupado.delete(uid);
+  }
+});
+
+app.post('/api/ia/feedback', logado, rota((req, res) => {
+  IA.feedback(req.session.user, req.body || {});
+  res.json({ ok: true });
+}));
+
+app.get('/api/admin/ia', admin, rota(async (_req, res) => res.json(await IA.painelAdmin())));
+
+app.post('/api/admin/ia/usuarios/:id', admin, rota(async (req, res) => {
+  const id = await S.resolverUsuario(req.params.id);
+  if (!id) throw new Error('Não achei esse usuário. Use o ID ou o @ exato.');
+  await IA.definirPlano(id, req.body?.plano || null, req.session.user.id);
+  res.json({ ok: true });
+}));
+
+app.post('/api/admin/ia/pedidos/:id/recusar', admin, rota(async (req, res) => {
+  await IA.recusarPedido(req.params.id);
   res.json({ ok: true });
 }));
 

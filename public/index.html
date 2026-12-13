@@ -12,12 +12,18 @@
 <body>
   <div class="bg-glow"></div>
 
-  <header class="topo">
-    <a href="/" class="marca">
-      <img src="/logo.png" alt="" class="marca-logo" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'marca-logo marca-fallback',textContent:'BS'}))" />
-      <span>BOTS <b>STORE</b></span>
+  <header class="nav">
+    <a href="/" class="nav-marca">
+      <img src="/logo.png" alt="" class="nav-logo" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'nav-logo nav-logo-fb',textContent:'BS'}))" />
+      <span>BOTS STORE</span>
     </a>
-    <div id="area-usuario" class="area-usuario"></div>
+    <nav class="nav-links">
+      <a href="/" class="ativo">Início</a>
+      <a href="/ia">store.ai</a>
+      <a href="#painel-bots">Bots</a>
+      <a href="#vitrine">Servidores</a>
+    </nav>
+    <div class="nav-dir"><div id="area-usuario" class="area-usuario"></div></div>
   </header>
 
   <main>

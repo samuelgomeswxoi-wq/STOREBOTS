@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>store.ai · BOTS STORE</title>
+  <link rel="icon" href="/logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+  <link rel="stylesheet" href="/ia.css" />
+</head>
+<body class="pg-ia">
+  <div class="bg-glow"></div>
+
+  <!-- barra de navegação -->
+  <header class="nav">
+    <a href="/" class="nav-marca">
+      <img src="/logo.png" alt="" class="nav-logo" onerror="this.replaceWith(Object.assign(document.createElement('div'),{className:'nav-logo nav-logo-fb',textContent:'BS'}))" />
+      <span>BOTS STORE</span>
+    </a>
+    <nav class="nav-links">
+      <a href="/">Início</a>
+      <a href="/ia" class="ativo">store.ai</a>
+      <a href="/ia#planos" data-ir="planos">Planos</a>
+      <a href="/#vitrine">Servidores</a>
+      <a href="/ia#admin" data-ir="admin" class="escondido" id="nav-admin">Painel IA</a>
+    </nav>
+    <div class="nav-dir" id="nav-dir"></div>
+  </header>
+
+  <!-- não logado -->
+  <section id="v-login" class="ia-centro escondido">
+    <div class="ia-hero-logo">✦</div>
+    <h1>store<span class="grad">.ai</span></h1>
+    <p>A inteligência artificial da BOTS STORE. Conversa, cria código e entrega imagens do jeito que você pedir.</p>
+    <a class="btn btn-discord" href="/auth/login">Entrar com Discord</a>
+  </section>
+
+  <!-- planos / pedir acesso -->
+  <section id="v-planos" class="ia-planos escondido">
+    <div class="ia-planos-topo">
+      <h1>Adquira a store<span class="grad">.ai</span></h1>
+      <p id="planos-sub">Escolha um plano e peça o seu acesso. O dono da BOTS STORE libera manualmente.</p>
+      <div id="pedido-status" class="aviso escondido"></div>
+    </div>
+    <div id="grade-planos" class="grade-planos"></div>
+  </section>
+
+  <!-- chat -->
+  <section id="v-chat" class="ia-app escondido">
+    <aside class="ia-lado" id="ia-lado">
+      <button class="btn btn-pri ia-novo" id="btn-novo">＋ Nova conversa</button>
+      <div class="ia-hist-titulo">Histórico</div>
+      <div id="lista-conv" class="ia-hist"></div>
+    </aside>
+    <main class="ia-main">
+      <div class="ia-topo">
+        <button class="ia-menu" id="btn-menu" title="Histórico">☰</button>
+        <span class="plano-chip" id="plano-chip"></span>
+        <div class="uso" id="uso"></div>
+      </div>
+      <div class="ia-msgs" id="msgs"></div>
+      <form class="ia-entrada" id="form-chat">
+        <div id="anexo-prev" class="anexo-prev escondido"></div>
+        <div class="ia-caixa">
+          <label class="ia-clip" title="Enviar imagem pra editar">📎<input type="file" id="inp-img" accept="image/png,image/jpeg,image/webp,image/gif" hidden /></label>
+          <textarea id="inp-txt" rows="1" placeholder="Pergunte qualquer coisa, peça um código ou uma imagem…"></textarea>
+          <button class="ia-enviar" id="btn-enviar" type="submit" title="Enviar">➤</button>
+        </div>
+        <div class="ia-dica">A store.ai pode errar. Confira informações importantes.</div>
+      </form>
+    </main>
+  </section>
+
+  <!-- painel do dono -->
+  <section id="v-admin" class="ia-admin escondido">
+    <div class="secao-topo"><h2>Painel da store.ai</h2><span id="adm-chave" class="badge"></span></div>
+    <h3 class="adm-sub">Pedidos de acesso</h3>
+    <div id="adm-pedidos" class="adm-lista"></div>
+    <h3 class="adm-sub">Dar acesso</h3>
+    <form id="adm-form" class="caixa form-linha">
+      <label class="cresce">Usuário<input id="adm-user" placeholder="ID do Discord ou @usuario" required /><small>&nbsp;</small></label>
+      <label>Plano<select id="adm-plano"></select><small>&nbsp;</small></label>
+      <button class="btn btn-pri" type="submit">Liberar</button>
+    </form>
+    <h3 class="adm-sub">Quem tem acesso</h3>
+    <div id="adm-users" class="adm-lista"></div>
+    <h3 class="adm-sub">Feedback</h3>
+    <div id="adm-fb" class="adm-lista"></div>
+    <p class="dica">Canais do Discord onde a store.ai responde: use <code>/ia canal</code> no bot oficial. Fora deles, ela só responde quando é marcada.</p>
+  </section>
+
+  <div id="toast" class="toast escondido"></div>
+  <script src="/ia.js"></script>
+</body>
+</html>

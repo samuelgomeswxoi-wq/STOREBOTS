@@ -312,6 +312,8 @@ function iniciar() {
 }
 
 module.exports = {
+  dm,
+  avisarDono,
   perfil,
   resolverUsuario,
   definirCliente,

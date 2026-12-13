@@ -113,6 +113,14 @@ Abre uma caixa pra escrever (pode pular linha). Opções: canal, imagem, cargo p
 ## Sistemas do BOT1 (pro cliente usar no servidor dele)
 Só o BOT1 tem (mude com a variável opcional `BOTS_SISTEMAS`, ex: `1,3`).
 **Obrigatório:** ligar "Intenção dos membros do servidor" no Developer Portal do BOT1.
-- Ticket: `/ticket geral` (equipe, logs, categoria padrão) · `/ticket adicionar|editar|remover|tipos` (até 25 tipos, cada um com categoria e equipe próprias) · `/ticket aparencia` (título, texto, banner, cor, menu ou botões) · `/ticket painel`. Os painéis postados se atualizam sozinhos. Padrão: Atendimento Geral, Recursos, Comando, Alistamento com o texto "FAVOR DONO DO SERVIDOR CONFIGURAR AQUI".
+- Ticket: `/ticket geral` (equipe, logs, categoria padrão) · `/ticket adicionar|editar|remover|tipos` (até 25 tipos, cada um com categoria e equipe próprias) · `/ticket aparencia` (título, texto, banner, cor, menu ou botões) · `/ticket painel` · `/ticket fechamento` (quem pode fechar: quem abriu + equipe, só a equipe, ou só cargos escolhidos; admins sempre podem). Os painéis postados se atualizam sozinhos. Padrão: Atendimento Geral, Recursos, Comando, Alistamento com o texto "FAVOR DONO DO SERVIDOR CONFIGURAR AQUI".
 - `/boasvindas configurar entrada saida cargo mensagem imagem`, `/boasvindas testar`, `/boasvindas desativar`. Texto aceita {membro} {servidor} {total}.
 - `/embed criar canal cor imagem miniatura cargo` e `/embed editar link`.
+
+## store.ai (IA no bot oficial e no site)
+**Variáveis:** `GEMINI_API_KEY` (crie em aistudio.google.com → Get API key). Opcionais: `GEMINI_MODELO`, `GEMINI_MODELO_IMAGEM`, `IA_IMAGENS=nao` pra desligar criação de imagens.
+**Developer Portal do bot oficial:** ligue "Intenção de conteúdo de mensagem" (sem ela, só responde quando marcada).
+- Site: `/ia` (chat com histórico e feedback 👍👎), `/ia#planos` (pedir acesso), `/ia#admin` (dono aprova, muda plano, vê feedback).
+- Discord: `/ia canal` libera canais; `/ia autorizar @pessoa plano`; `/ia remover`; `/ia lista`. Fora dos canais liberados, responde só quando marcada.
+- Planos por dia: FREE 20 msgs/3 códigos · MÉDIO 60/12 · MEGA 1300/50. Dono é ilimitado. Zera à meia-noite (Brasília).
+- Conversa e código: plano grátis do Gemini. Imagens da internet: Openverse (grátis). Criar/editar imagem: precisa de cobrança ativa no Google AI Studio.

@@ -65,10 +65,14 @@ function traduzirErro(e) {
 
 // ---------------- cliente ----------------
 // modo: 'comandos' (bot base: membros + convites), 'loja' (bots vendidos: membros) ou 'simples'
-function criarCliente(modo = 'simples') {
+function criarCliente(modo = 'simples', { mensagens = false, conteudo = false } = {}) {
   const intents = [GatewayIntentBits.Guilds];
   if (modo !== 'simples') intents.push(GatewayIntentBits.GuildMembers);
   if (modo === 'comandos') intents.push(GatewayIntentBits.GuildInvites);
+  // store.ai: ler mensagens nos canais liberados (precisa da "Intenção de conteúdo de mensagem")
+  // GuildMessages não é privilegiada: sem MessageContent, o bot ainda recebe o texto quando é marcado
+  if (mensagens || conteudo) intents.push(GatewayIntentBits.GuildMessages);
+  if (conteudo) intents.push(GatewayIntentBits.MessageContent);
   return new Client({
     intents,
     partials: modo !== 'simples' ? [Partials.GuildMember, Partials.User] : [],
@@ -141,7 +145,7 @@ function cargoMembro(guild) {
 async function registrarComandos(bot) {
   try {
     const lojaCmds = temSistemas(bot) ? cliente.COMANDOS : [];
-    const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS, ...loja.COMANDOS, ...lojaCmds] : [...COMANDOS, ...lojaCmds];
+    const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS, ...loja.COMANDOS, ...require('./ia').COMANDOS, ...lojaCmds] : [...COMANDOS, ...lojaCmds];
     await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body });
   } catch (e) {
     console.error(`[bot ${bot.slot}] não registrei os comandos: ${e.message}`);
@@ -173,8 +177,9 @@ async function ligar(bot) {
   if (bot.client) return;
   const ehComandos = bot === botComandos();
   const modo = bot.semMembros ? 'simples' : ehComandos ? 'comandos' : temSistemas(bot) ? 'loja' : 'simples';
-  const extra = modo !== 'simples';
-  const client = criarCliente(modo);
+  const conteudo = ehComandos && !bot.semConteudo;
+  const extra = modo !== 'simples' || conteudo;
+  const client = criarCliente(modo, { mensagens: ehComandos, conteudo });
   bot.client = client;
   bot.status = 'conectando';
 
@@ -202,6 +207,7 @@ async function ligar(bot) {
     client.on('inviteCreate', (inv) => atual() && membros.carregarConvites(inv.guild));
     client.on('inviteDelete', (inv) => atual() && setTimeout(() => membros.carregarConvites(inv.guild), 3000));
   }
+  if (ehComandos) client.on('messageCreate', (m) => atual() && require('./ia').mensagemDiscord(m).catch((e) => console.error('[store.ai]', e.message)));
   client.on('guildDelete', (g) => limparPendente(bot.slot, g.id));
   client.on('interactionCreate', (i) => atual() && tratarComando(bot, i).catch((e) => console.error(`[bot ${bot.slot}] comando: ${e.message}`)));
   client.on('shardDisconnect', () => atual() && (bot.status = 'offline'));
@@ -220,8 +226,13 @@ async function ligar(bot) {
       return;
     }
     if (extra && /disallowed intents|DisallowedIntents|privileged intent|4014/i.test(`${e.code} ${e.message}`)) {
-      bot.semMembros = true;
-      console.error(`[bot ${bot.slot || 'OFICIAL'}] "Server Members Intent" está desligada no Developer Portal. Ligando sem entrada/saída/convites.`);
+      if (conteudo) {
+        bot.semConteudo = true;
+        console.error(`[bot ${bot.slot || 'OFICIAL'}] "Intenção de conteúdo de mensagem" desligada no Developer Portal. A store.ai só vai responder quando for marcada.`);
+      } else {
+        bot.semMembros = true;
+        console.error(`[bot ${bot.slot || 'OFICIAL'}] "Server Members Intent" está desligada no Developer Portal. Ligando sem entrada/saída/convites.`);
+      }
       return ligar(bot);
     }
     bot.status = 'erro';
@@ -425,6 +436,7 @@ async function tratarComando(bot, i) {
     if ((i.isButton() || i.isModalSubmit()) && /^(tk|pl):/.test(i.customId)) return comunidade.componente(i, ctx);
     if ((i.isButton() || i.isModalSubmit()) && /^(nt|cp|bm):/.test(i.customId)) return loja.componente(i, ctx);
     if (i.isChatInputCommand() && loja.NOMES.has(i.commandName)) return loja.comando(i, ctx);
+    if (i.isChatInputCommand() && i.commandName === 'ia') return require('./ia').comando(i);
     if (i.isChatInputCommand() && comunidade.NOMES.has(i.commandName)) return comunidade.comando(i, ctx);
     if (i.isChatInputCommand() && membros.NOMES.has(i.commandName)) return membros.comando(i, ctx);
   }
@@ -610,6 +622,8 @@ async function diagnostico() {
   const bc = botComandos();
   if (online(bc) || bc?.semMembros) add(!bc.semMembros, 'Entrada, saída e convites',
     bc.semMembros ? `Ligue "Server Members Intent" no Developer Portal do ${bc.client?.user?.username || 'bot dos comandos'} (aba Bot → Privileged Gateway Intents) e reinicie o site.` : 'OK');
+  add(!!process.env.GEMINI_API_KEY, 'store.ai: chave do Gemini', process.env.GEMINI_API_KEY ? 'OK' : 'Crie a chave em aistudio.google.com e coloque em GEMINI_API_KEY no Render.');
+  if (bc) add(!bc.semConteudo, 'store.ai: ler mensagens nos canais', bc.semConteudo ? 'Ligue "Intenção de conteúdo de mensagem" no Developer Portal do bot oficial. Sem ela, a store.ai só responde quando é marcada.' : 'OK');
   const semIntent = [...bots.values()].filter((b) => temSistemas(b) && b.semMembros).map((b) => `TOKEN_${b.slot}`);
   add(!semIntent.length, `Entrada/saída do ${cfg.BOTS_SISTEMAS.map((n) => 'BOT' + n).join(', ')} (/boasvindas)`,
     semIntent.length ? `Ligue "Intenção dos membros do servidor" no Developer Portal de: ${semIntent.join(', ')} e reinicie o site.` : 'OK');
