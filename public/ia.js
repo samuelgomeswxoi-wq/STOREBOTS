@@ -288,7 +288,7 @@ const opcoesPlano = (sel) => Object.entries(NOMES_PLANO).map(([k, v]) => `<optio
 async function carregarAdmin() {
   try {
     const d = await api('/api/admin/ia');
-    $('#adm-chave').textContent = d.configurada ? 'Gemini conectado' : 'Falta GEMINI_API_KEY';
+    $('#adm-chave').textContent = d.configurada ? '🟢 store.ai online' : '🔴 store.ai desligada';
     $('#adm-chave').className = `badge ${d.configurada ? 'verde' : 'vermelho'}`;
     $('#adm-plano').innerHTML = opcoesPlano('free');
     $('#adm-pedidos').innerHTML =
