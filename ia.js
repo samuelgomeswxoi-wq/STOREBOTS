@@ -64,6 +64,7 @@ function estado(userId, username) {
 
 // ================= Gemini =================
 const modeloBom = new Map(); // lembra qual modelo funcionou
+const chamarTexto = (corpo) => chamar(MODELOS_TEXTO, corpo);
 async function chamar(modelos, corpo) {
   let ultimo;
   const lista = modelos();
@@ -80,14 +81,14 @@ async function chamar(modelos, corpo) {
       modeloBom.set(chave, m);
       return d;
     }
-    ultimo = Object.assign(new Error(d.error?.message || `Gemini ${r.status}`), { status: r.status });
+    ultimo = Object.assign(new Error(d.error?.message || `erro ${r.status}`), { status: r.status });
     // chave errada: não adianta tentar outro modelo
-    if (r.status === 401) throw Object.assign(new Error('A chave do Gemini (GEMINI_API_KEY) foi recusada. Confira se copiou ela inteira.'), { status: 401 });
+    if (r.status === 401) throw Object.assign(new Error('chave recusada (confira a GEMINI_API_KEY no Render)'), { status: 401 });
     // modelo inexistente ou sem acesso nesse projeto: tenta o próximo
     const modeloRuim = r.status === 404 || ((r.status === 400 || r.status === 403) && /model|not (found|supported|available)|permission/i.test(ultimo.message));
     if (!modeloRuim) throw ultimo;
   }
-  throw ultimo || new Error('Nenhum modelo do Gemini disponível.');
+  throw ultimo || new Error('nenhum modelo disponível');
 }
 
 const SISTEMA = (extra) =>
@@ -143,8 +144,9 @@ async function imagemGemini(texto, imagemBase) {
     if (!out.length) throw new Error('Não consegui criar essa imagem. Tente descrever de outro jeito.');
     return out;
   } catch (e) {
-    if (e.status === 429 || /quota|limit: 0|billing/i.test(e.message)) {
-      throw new Error('A criação de imagens precisa de cobrança ativa no Google AI Studio. Por enquanto eu consigo buscar imagens reais na internet. 😉');
+    console.error('[store.ai imagem]', e.status || '', e.message);
+    if (e.status || /quota|limit: 0|billing/i.test(e.message)) {
+      throw new Error('A criação de imagens ainda não está disponível. Por enquanto eu consigo buscar imagens reais na internet. 😉');
     }
     throw e;
   }
@@ -159,7 +161,7 @@ const ultimaImagem = new Map(); // `${userId}:${conv}` -> { mime, dados } (só n
  * @returns { texto, imagensGeradas: [{mime,dados}], imagensWeb: [{url,fonte,titulo,autor,licenca}], codigo: bool, uso }
  */
 async function responder(o) {
-  if (!CHAVE()) throw new Error('A store.ai ainda não foi configurada (falta a GEMINI_API_KEY no Render).');
+  if (!CHAVE()) throw new Error('A store.ai está em manutenção. Volta daqui a pouco! 🛠️');
   const plano = planoDe(o.userId, o.username);
   if (!plano) throw Object.assign(new Error('Você ainda não tem acesso à store.ai. Peça no site!'), { codigo: 'sem_acesso' });
   const u = uso(o.userId);
@@ -182,7 +184,9 @@ async function responder(o) {
   u.msgs++;
   store.salvar();
 
-  const d = await chamar(MODELOS_TEXTO, {
+  let d;
+  try {
+    d = await chamarTexto({
     systemInstruction: { parts: [{ text: SISTEMA(extra) }] },
     contents,
     tools: FERRAMENTAS,
@@ -194,6 +198,14 @@ async function responder(o) {
       { category: 'HARM_CATEGORY_DANGEROUS_CONTENT', threshold: 'BLOCK_MEDIUM_AND_ABOVE' },
     ],
   });
+  } catch (e) {
+    u.msgs = Math.max(0, u.msgs - 1); // não gasta a mensagem se deu erro
+    store.salvar();
+    console.error('[store.ai]', e.status || '', e.message);
+    if (e.status === 429) throw new Error('A store.ai está muito ocupada agora. Tenta de novo daqui a pouco! ⏳');
+    if (e.status === 401) throw new Error('A store.ai está em manutenção. Volta daqui a pouco! 🛠️');
+    throw new Error('Não consegui responder agora. Tenta de novo? 🙏');
+  }
 
   const cand = d.candidates?.[0];
   const ps = cand?.content?.parts || [];
@@ -483,7 +495,7 @@ async function comando(i) {
   if (sub === 'lista') {
     const us = Object.entries(d.usuarios).map(([id, x]) => `<@${id}> · ${PLANOS[x.plano]?.nome}`);
     return i.reply({
-      content: `🤖 **store.ai**\n**Chave Gemini:** ${CHAVE() ? '✅' : '❌ falta GEMINI_API_KEY'}\n**Canais:** ${d.canais.map((x) => `<#${x}>`).join(', ') || 'nenhum'}\n**Com acesso (${us.length}):**\n${us.join('\n') || 'ninguém'}`.slice(0, 1990),
+      content: `🤖 **store.ai**\n**Status:** ${CHAVE() ? '🟢 online' : '🔴 falta a GEMINI_API_KEY no Render'}\n**Canais:** ${d.canais.map((x) => `<#${x}>`).join(', ') || 'nenhum'}\n**Com acesso (${us.length}):**\n${us.join('\n') || 'ninguém'}`.slice(0, 1990),
       flags: EF,
       allowedMentions: { parse: [] },
     });
