@@ -156,5 +156,6 @@ Os bots dos clientes rodam no **agente de host** (pasta `host-agente`, no seu PC
 ## ✨ Sistemas do BOT12 (variável opcional `BOTS_EXTRAS`, padrão `12`)
 - `/config convites|portaria|verificacao|jogo|atualizacoes|spoiler|avaliacao|banidos|desligar|ver`
 - `/editar sistema` — título, descrição, imagem, cor e rodapé de cada sistema (painéis atualizam sozinhos)
+- `/listarcg` — lista cada cargo com os membros (@cargo / > membros / ----)
 - `/sorteio` · `/votacao` · `/atualizacao` · `/spoiler` · `/mensagem canal` · `/avaliacoes`
 - Verificação Roblox: código de 4 palavras na bio, vale 10 min, só a pessoa vê.

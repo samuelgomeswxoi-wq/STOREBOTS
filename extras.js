@@ -103,9 +103,12 @@ const COMANDOS = [
   new SlashCommandBuilder().setName('mensagem').setDescription('💬 Envia uma mensagem pelo bot no canal que você escolher').setDefaultMemberPermissions(P.ManageGuild)
     .addChannelOption((o) => o.setName('canal').setDescription('Onde enviar').setRequired(true).addChannelTypes(ChannelType.GuildText, ChannelType.GuildAnnouncement))
     .addAttachmentOption((o) => o.setName('imagem').setDescription('Imagem (opcional)')),
+  new SlashCommandBuilder().setName('listarcg').setDescription('📋 Lista todos os cargos com os membros de cada um').setDefaultMemberPermissions(P.ManageGuild)
+    .addBooleanOption((o) => o.setName('pular_vazios').setDescription('Não mostrar cargos sem ninguém (padrão: mostra todos)'))
+    .addBooleanOption((o) => o.setName('bots').setDescription('Mostrar cargos de bots também (padrão: não)')),
   new SlashCommandBuilder().setName('avaliacoes').setDescription('⭐ Ranking das notas da equipe'),
 ].map((c) => c.toJSON());
-const NOMES = new Set(['config', 'editar', 'sorteio', 'votacao', 'atualizacao', 'spoiler', 'mensagem', 'avaliacoes']);
+const NOMES = new Set(['listarcg', 'config', 'editar', 'sorteio', 'votacao', 'atualizacao', 'spoiler', 'mensagem', 'avaliacoes']);
 
 const anexos = new Map(); // guarda a imagem anexada até o modal voltar
 
@@ -139,6 +142,7 @@ async function comando(i) {
       ['descricao', 'Descrição da caixa (opcional)', TextInputStyle.Paragraph, false, 4000], ['imagem', 'Link da imagem (opcional)', TextInputStyle.Short, false, 500],
       ['cor', 'Cor (ex: #5865F2)', TextInputStyle.Short, false, 7, '#5865F2']]));
   }
+  if (n === 'listarcg') return listarCargos(i);
   if (n === 'avaliacoes') {
     const lista = Object.entries(g.avaliacao.notas).map(([id, x]) => ({ id, media: x.soma / x.n, n: x.n })).sort((a, b) => b.media - a.media || b.n - a.n).slice(0, 15);
     if (!lista.length) return i.reply({ content: 'Ninguém foi avaliado ainda.', flags: EF });
@@ -146,6 +150,36 @@ async function comando(i) {
       .setDescription(lista.map((x, k) => `**${k + 1}.** <@${x.id}> — ${'⭐'.repeat(Math.round(x.media))} **${x.media.toFixed(1)}** (${x.n} avaliações)`).join('\n'));
     return i.reply({ embeds: [e] });
   }
+}
+
+// /listarcg  →  @cargo / > membros / -----
+async function listarCargos(i) {
+  await i.deferReply({ flags: EF });
+  const guild = i.guild;
+  await guild.roles.fetch();
+  const membros = await guild.members.fetch().catch(() => null);
+  if (!membros) return i.editReply('Não consegui ler os membros. Ligue a **Server Members Intent** do bot no Developer Portal.');
+  const pular = i.options.getBoolean('pular_vazios') ?? false; const bots = i.options.getBoolean('bots') ?? false;
+  const roles = [...guild.roles.cache.values()].filter((r) => r.id !== guild.id && (bots || !r.managed)).sort((a, b) => b.position - a.position);
+  const LIMITE = 40; const blocos = [];
+  for (const r of roles) {
+    const ms = membros.filter((m) => m.roles.cache.has(r.id));
+    if (pular && !ms.size) continue;
+    const lista = [...ms.values()].slice(0, LIMITE).map((m) => `${m}`).join(' ');
+    const resto = ms.size > LIMITE ? ` e mais ${ms.size - LIMITE}` : '';
+    blocos.push(`${r}\n> ${ms.size ? lista + resto : 'nenhum membro'}\n------------------------------`);
+  }
+  if (!blocos.length) return i.editReply('Nenhum cargo pra listar.');
+  // junta em mensagens de até 2000 caracteres
+  const msgs = []; let atual = '';
+  for (let b of blocos) {
+    if (b.length > 1990) b = b.slice(0, 1960) + '…\n------------------------------';
+    if ((atual + '\n' + b).length > 1990) { msgs.push(atual); atual = ''; }
+    atual = atual ? atual + '\n' + b : b;
+  }
+  if (atual) msgs.push(atual);
+  for (const m of msgs) await i.channel.send({ content: m, allowedMentions: { parse: [] } });
+  return i.editReply(`✅ Listei **${blocos.length}** cargos em ${msgs.length} mensage${msgs.length > 1 ? 'ns' : 'm'} (ninguém foi marcado).`);
 }
 
 function modal(id, titulo, campos) {
