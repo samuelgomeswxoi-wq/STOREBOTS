@@ -19,6 +19,9 @@ module.exports = {
 
   ADMIN_USERNAMES: lista(process.env.ADMIN_USERNAMES || 'xxsamucaxx0470').map((s) => s.toLowerCase()),
   ADMIN_IDS: lista(process.env.ADMIN_IDS),
+  // bot de segurança: BOT12 (padrão). Se BOTS_SEGURANCA ficar vazio, acha pela tag #6641.
+  SEGURANCA_TAG: process.env.SEGURANCA_TAG || '6641',
+  BOTS_SEGURANCA: lista(process.env.BOTS_SEGURANCA || '12').map(Number).filter((n) => n > 0),
 
   STATUS_TEXTO: process.env.STATUS_TEXTO || '',
   INTERVALO_LOGIN: (Number(process.env.INTERVALO_LOGIN) || 5) * 1000,

@@ -402,7 +402,8 @@ app.post('/api/admin/ia/pedidos/:id/recusar', admin, rota(async (req, res) => {
 
 app.get('*', (_req, res) => res.sendFile(path.join(__dirname, 'public', 'index.html')));
 
-app.listen(cfg.PORT, () => console.log(`BOTS STORE rodando em ${cfg.PUBLIC_URL}`));
+const servidor = app.listen(cfg.PORT, () => console.log(`BOTS STORE rodando em ${cfg.PUBLIC_URL}`));
+require('./hosting').ligarServidor(servidor);
 
 // ================= MANTER ACORDADO =================
 if (process.env.RENDER_EXTERNAL_URL) {

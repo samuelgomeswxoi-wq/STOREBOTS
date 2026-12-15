@@ -133,3 +133,22 @@ Só o BOT1 tem (mude com a variável opcional `BOTS_SISTEMAS`, ex: `1,3`).
 - `/ticket resumo`.
 - No ticket: Assumir atendimento · Renomear · Marcar resolvido (confirma, gera transcript HTML no log e manda pro cliente) · Mais ações (adicionar/remover membro, chamar o usuário, devolver pra fila).
 - `/cargos` lista todos os cargos do servidor (só o dono do servidor e o dono da BOTS STORE).
+
+## ☁️ Host de bots (bot dos comandos)
+Os bots dos clientes rodam no **agente de host** (pasta `host-agente`, no seu PC ou numa VPS), não no Render.
+- Variável nova no Render: `HOST_AGENT_KEY` (a mesma senha do `config.json` do agente).
+- `/host painel` cria o canal ☁️┃host com os botões **Colocar bot online** e **Meus bots**.
+- `/host arquivo bot arquivo` envia o .zip/.py/.js/.jar (só o dono do bot).
+- Dono: `/host admin gerarkey · lista · desativar · reativar · excluir · sistema · status`.
+- Máximo de 5 bots por pessoa. As variáveis (env) ficam só no agente.
+
+## 🛡️ Segurança + Backup (BOT12, o mesmo do ticket completo)
+**Developer Portal desse bot:** ligue "Server Members Intent" e "Message Content Intent". No servidor: cargo dele no TOPO e com Administrador.
+- `/backup ativar` (no canal privado de backup) · `/backup agora` · `/backup desativar`
+- `/construir` — recria cargos/canais/categorias que sumiram, devolve permissões e cargos dos membros
+- `/seguranca status` · `/seguranca ligar protecao ligado`
+- Só o dono do servidor e o dono da BOTS STORE usam.
+- Anti-nuke: 3 exclusões em 15s, 5 criações em 15s, 3 bans/kicks em 20s → tira cargos perigosos + castigo 1h.
+- Anti-spam: flood, repetição, muitas marcações, comandos de bot em massa.
+- Anti-link: convite de outro servidor (3x = castigo) e link/servidor +18 (castigo 24h).
+- Bots de log nunca são punidos por mandar muito num canal só.

@@ -179,13 +179,19 @@ const ehImagem = (a) => a && String(a.contentType || '').startsWith('image/');
 const baixar = async (url) => Buffer.from(await (await fetch(url)).arrayBuffer());
 const extDe = (n) => (String(n).split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png';
 const slug = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// Só aceita emoji de verdade: unicode (🎫) ou do servidor (<:nome:id>). Texto tipo ":cupom:" é ignorado.
+const RX_UNI = /^(?:\p{Extended_Pictographic}|\p{Regional_Indicator}|[0-9#*]\uFE0F?\u20E3)(?:[\uFE0F\u200D\p{Emoji_Modifier}\p{Extended_Pictographic}\p{Regional_Indicator}\u20E3])*$/u;
 const emojiDe = (t) => {
   const s = String(t || '').trim();
   if (!s) return undefined;
   const m = /^<(a?):(\w+):(\d+)>$/.exec(s);
-  return m ? { id: m[3], name: m[2], animated: !!m[1] } : s;
+  if (m) return { id: m[3], name: m[2], animated: !!m[1] };
+  return RX_UNI.test(s) ? s : undefined;
 };
 const ESTILO_BOTAO = { verde: ButtonStyle.Success, azul: ButtonStyle.Primary, cinza: ButtonStyle.Secondary, vermelho: ButtonStyle.Danger };
+
+// Promessa com limite de tempo: se o Discord travar (limite de taxa, upload lento), avisa em vez de ficar "pensando".
+const comLimite = (prom, ms, msg) => Promise.race([prom, new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms))]);
 
 // ================= painel =================
 function montarPainel(p) {
@@ -241,7 +247,7 @@ async function atualizarPosts(guild, p) {
     const msg = ch && (await ch.messages.fetch(post.msgId).catch(() => null));
     if (!msg) continue;
     ficam.push(post);
-    if (await msg.edit(montarPainel(p)).then(() => true).catch(() => false)) n++;
+    if (await comLimite(msg.edit(montarPainel(p)), 20_000, 'tempo').then(() => true).catch(() => false)) n++;
   }
   p.posts = ficam;
   return n;
@@ -309,7 +315,8 @@ async function comando(bot, i) {
         prefixo: slug(i.options.getString('prefixo') || nome).slice(0, 20) || 'ticket',
         corBotao: i.options.getString('cor_botao') || 'verde',
       });
-      return salvar(`✅ Opção **${nome}** adicionada no painel **${p.nome}**.`);
+      const emo = i.options.getString('emoji');
+      return salvar(`✅ Opção **${nome}** adicionada no painel **${p.nome}**.${emo && !emojiDe(emo) ? `\n⚠️ O emoji \`${emo}\` não é válido e foi ignorado. Use um emoji normal (🎫) ou um do servidor.` : ''}`);
     }
     if (sub === 'editar-opcao') {
       const o = acharOpcao(p, i.options.getString('opcao', true));
@@ -321,7 +328,7 @@ async function comando(bot, i) {
       if (i.options.getChannel('categoria')) o.categoria = i.options.getChannel('categoria').id;
       if (v('prefixo')) o.prefixo = slug(v('prefixo')).slice(0, 20) || o.prefixo;
       if (v('cor_botao')) o.corBotao = v('cor_botao');
-      return salvar(`✅ Opção **${o.nome}** editada.`);
+      return salvar(`✅ Opção **${o.nome}** editada.${o.emoji && !emojiDe(o.emoji) ? `\n⚠️ O emoji \`${o.emoji}\` não é válido e foi ignorado.` : ''}`);
     }
     if (sub === 'remover-opcao') {
       const o = acharOpcao(p, i.options.getString('opcao', true));
@@ -331,7 +338,21 @@ async function comando(bot, i) {
     }
     if (sub === 'postar') {
       const ch = i.options.getChannel('canal') || i.channel;
-      const msg = await ch.send(montarPainel(p));
+      const me = i.guild.members.me;
+      const perm = ch.permissionsFor?.(me);
+      const faltam = [['ViewChannel', 'Ver canal'], ['SendMessages', 'Enviar mensagens'], ['EmbedLinks', 'Inserir links'], ['AttachFiles', 'Anexar arquivos']]
+        .filter(([k]) => perm && !perm.has(P[k])).map(([, n]) => n);
+      if (faltam.length) return i.editReply(`🔒 Não consigo postar em ${ch}. Falta pro meu cargo nesse canal: **${faltam.join(', ')}**.\nVá nas permissões do canal (ou da categoria) e libere isso pro cargo **${me.roles.botRole?.name || me.displayName}**.`);
+      let msg;
+      try {
+        msg = await comLimite(ch.send(montarPainel(p)), 25_000, 'tempo');
+      } catch (e) {
+        console.error(`[ticketpro postar] ${i.guild.name}:`, e.message);
+        const motivo = e.message === 'tempo'
+          ? 'O Discord demorou demais pra aceitar a mensagem (pode ser o banner pesado ou limite de envio).'
+          : `O Discord recusou: \`${String(e.message).slice(0, 180)}\``;
+        return i.editReply(`⚠️ Não consegui postar o painel em ${ch}.\n${motivo}\nConfira se ele não apareceu mesmo assim; se não, tente de novo em 1 minuto${p.banner ? ' ou tire o banner com `/ticket painel editar tirar_banner:True`' : ''}.`);
+      }
       p.posts.push({ canalId: ch.id, msgId: msg.id });
       store.salvar();
       const avisos = [];
