@@ -152,3 +152,9 @@ Os bots dos clientes rodam no **agente de host** (pasta `host-agente`, no seu PC
 - Anti-spam: flood, repetição, muitas marcações, comandos de bot em massa.
 - Anti-link: convite de outro servidor (3x = castigo) e link/servidor +18 (castigo 24h).
 - Bots de log nunca são punidos por mandar muito num canal só.
+
+## ✨ Sistemas do BOT12 (variável opcional `BOTS_EXTRAS`, padrão `12`)
+- `/config convites|portaria|verificacao|jogo|atualizacoes|spoiler|avaliacao|banidos|desligar|ver`
+- `/editar sistema` — título, descrição, imagem, cor e rodapé de cada sistema (painéis atualizam sozinhos)
+- `/sorteio` · `/votacao` · `/atualizacao` · `/spoiler` · `/mensagem canal` · `/avaliacoes`
+- Verificação Roblox: código de 4 palavras na bio, vale 10 min, só a pessoa vê.

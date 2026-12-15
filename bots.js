@@ -22,6 +22,7 @@ const cliente = require('./cliente');
 const ticketpro = require('./ticketpro');
 const hosting = require('./hosting');
 const seguranca = require('./seguranca');
+const extras = require('./extras');
 seguranca.init({ nossos: () => new Set([...bots.values()].map((b) => b.id).filter(Boolean)) });
 
 const bots = new Map(); // slot -> { slot, token, id, client, status, bio }
@@ -52,6 +53,7 @@ function botComandos() {
 const temTicketPro = (bot) => !!bot && bot.slot > 0 && cfg.BOTS_TICKETPRO.includes(bot.slot);
 // bot de segurança/backup: o de tag #6641 (achado sozinho) ou BOTS_SEGURANCA
 const temSeguranca = (bot) => !!bot && (cfg.BOTS_SEGURANCA.includes(bot.slot) || store.data.segSlot === bot.slot);
+const temExtras = (bot) => !!bot && cfg.BOTS_EXTRAS.includes(bot.slot);
 const temSistemas = (bot) => !!bot && bot.slot > 0 && cfg.BOTS_SISTEMAS.includes(bot.slot) && !temTicketPro(bot);
 
 function online(bot) {
@@ -72,10 +74,12 @@ function traduzirErro(e) {
 
 // ---------------- cliente ----------------
 // modo: 'comandos' (bot base: membros + convites), 'loja' (bots vendidos: membros) ou 'simples'
-function criarCliente(modo = 'simples', { mensagens = false, conteudo = false, seg = false, semMembros = false } = {}) {
+function criarCliente(modo = 'simples', { mensagens = false, conteudo = false, seg = false, ext = false, semMembros = false } = {}) {
   const intents = [GatewayIntentBits.Guilds];
-  if (modo !== 'simples' || (seg && !semMembros)) intents.push(GatewayIntentBits.GuildMembers);
-  if (seg) intents.push(GatewayIntentBits.GuildModeration, GatewayIntentBits.GuildWebhooks);
+  if (modo !== 'simples' || ((seg || ext) && !semMembros)) intents.push(GatewayIntentBits.GuildMembers);
+  if (seg) intents.push(GatewayIntentBits.GuildWebhooks);
+  if (seg || ext) intents.push(GatewayIntentBits.GuildModeration);
+  if (ext && modo !== 'comandos') intents.push(GatewayIntentBits.GuildInvites);
   if (modo === 'comandos') intents.push(GatewayIntentBits.GuildInvites);
   // store.ai: ler mensagens nos canais liberados (precisa da "Intenção de conteúdo de mensagem")
   // GuildMessages não é privilegiada: sem MessageContent, o bot ainda recebe o texto quando é marcado
@@ -83,7 +87,7 @@ function criarCliente(modo = 'simples', { mensagens = false, conteudo = false, s
   if (conteudo) intents.push(GatewayIntentBits.MessageContent);
   return new Client({
     intents,
-    partials: modo !== 'simples' || seg ? [Partials.GuildMember, Partials.User] : [],
+    partials: modo !== 'simples' || seg || ext ? [Partials.GuildMember, Partials.User] : [],
     makeCache: Options.cacheWithLimits({
       ...Options.DefaultMakeCacheSettings,
       MessageManager: 0,
@@ -152,7 +156,7 @@ function cargoMembro(guild) {
 
 async function registrarComandos(bot) {
   try {
-    const segCmds = temSeguranca(bot) ? seguranca.COMANDOS : [];
+    const segCmds = [...(temSeguranca(bot) ? seguranca.COMANDOS : []), ...(temExtras(bot) ? extras.COMANDOS : [])];
     const lojaCmds = temTicketPro(bot) ? ticketpro.COMANDOS : temSistemas(bot) ? cliente.COMANDOS : [];
     const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS, ...loja.COMANDOS, ...require('./ia').COMANDOS, ...hosting.COMANDOS, ...lojaCmds, ...segCmds] : [...COMANDOS, ...lojaCmds, ...segCmds];
     await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body });
@@ -188,8 +192,9 @@ async function ligar(bot) {
   const modo = bot.semMembros ? 'simples' : ehComandos ? 'comandos' : temSistemas(bot) ? 'loja' : 'simples';
   const ehSeg = temSeguranca(bot);
   const conteudo = (ehComandos || ehSeg) && !bot.semConteudo;
-  const extra = modo !== 'simples' || conteudo || (ehSeg && !bot.semMembros);
-  const client = criarCliente(modo, { mensagens: ehComandos || ehSeg, conteudo, seg: ehSeg, semMembros: bot.semMembros });
+  const ehExt = temExtras(bot);
+  const extra = modo !== 'simples' || conteudo || ((ehSeg || ehExt) && !bot.semMembros);
+  const client = criarCliente(modo, { mensagens: ehComandos || ehSeg, conteudo, seg: ehSeg, ext: ehExt, semMembros: bot.semMembros });
   bot.client = client;
   bot.status = 'conectando';
 
@@ -228,6 +233,7 @@ async function ligar(bot) {
     client.on('inviteDelete', (inv) => atual() && setTimeout(() => membros.carregarConvites(inv.guild), 3000));
   }
   if (ehSeg) seguranca.ligarEventos(client, atual);
+  if (ehExt) extras.ligarEventos(client, atual);
   if (ehComandos) client.on('messageCreate', (m) => atual() && require('./ia').mensagemDiscord(m).catch((e) => console.error('[store.ai]', e.message)));
   client.on('guildDelete', (g) => limparPendente(bot.slot, g.id));
   client.on('interactionCreate', (i) => atual() && tratarComando(bot, i).catch((e) => avisarErro(bot, i, e)));
@@ -465,6 +471,10 @@ async function avisarErro(bot, i, e) {
 async function tratarComando(bot, i) {
   if (!i.guildId) return;
   const ctx = { ehDonoDiscord };
+  if (temExtras(bot)) {
+    if ((i.isButton() || i.isModalSubmit() || i.isUserSelectMenu()) && /^ex:/.test(i.customId)) return extras.componente(i);
+    if (i.isChatInputCommand() && extras.NOMES.has(i.commandName)) return extras.comando(i);
+  }
   if (temSeguranca(bot)) {
     if ((i.isButton()) && /^sg:/.test(i.customId)) return seguranca.componente(i);
     if (i.isChatInputCommand() && seguranca.NOMES.has(i.commandName)) return seguranca.comando(i);
