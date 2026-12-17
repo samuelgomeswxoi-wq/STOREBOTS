@@ -16,6 +16,7 @@ const {
   StringSelectMenuBuilder,
 } = require('discord.js');
 const store = require('./store');
+const permcat = require('./permcat');
 
 const EF = MessageFlags.Ephemeral;
 const COR = 0x2f8bff;
@@ -508,7 +509,9 @@ async function categoriaPadrao(guild, t) {
   if (salva) return salva;
   const achada = guild.channels.cache.find((ch) => ch.type === ChannelType.GuildCategory && /tickets/i.test(ch.name));
   if (achada) return achada;
-  return guild.channels.create({ name: '🎫 TICKETS', type: ChannelType.GuildCategory, permissionOverwrites: [{ id: guild.roles.everyone.id, type: 0, deny: [P.ViewChannel] }] });
+  // esconde do @everyone, mas libera o próprio bot (senão ele não consegue criar os tickets nela)
+  const nova = await guild.channels.create({ name: '🎫 TICKETS', type: ChannelType.GuildCategory, permissionOverwrites: [{ id: guild.roles.everyone.id, type: 0, deny: [P.ViewChannel] }, permcat.overwriteDoBot(guild.members.me.id)] });
+  return nova;
 }
 
 async function abrirTicket(bot, i) {
@@ -521,6 +524,8 @@ async function abrirTicket(bot, i) {
   const ja = g.channels.cache.find((ch) => ch.type === ChannelType.GuildText && lerTicket(ch)?.dono === i.user.id);
   if (ja) return i.editReply(`Você já tem um ticket aberto: ${ja}`);
   const cat = (tipo.categoria && g.channels.cache.get(tipo.categoria)) || (await categoriaPadrao(g, t));
+  const acesso = await permcat.garantirCategoria(cat, g.members.me);
+  if (!acesso.ok) return i.editReply(permcat.avisoCategoria(cat, acesso.falta));
   const eq = equipeDoTipo(t, tipo);
   const motivo = i.fields.getTextInputValue('motivo');
   const me = g.members.me.id;

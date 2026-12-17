@@ -454,14 +454,24 @@ async function removerLicenca(guildId, sair) {
 // Erro em comando: em vez de ficar "pensando..." pra sempre, explica o que houve.
 function explicarErro(e) {
   const t = String(e?.message || e);
-  if (e?.code === 50013) return '🔒 Me falta permissão nesse canal. Coloque o cargo do bot **acima** dos outros e dê **Ver canal, Enviar mensagens, Inserir links e Anexar arquivos** a ele nesse canal.';
+  if (e?.code === 50013) {
+    // o erro do Discord traz o endereço da ação que falhou: usa isso pra dizer ONDE falta permissão
+    const url = String(e?.url || ''), metodo = String(e?.method || '').toUpperCase();
+    const canal = /\/channels\/(\d+)/.exec(url)?.[1];
+    if (/\/guilds\/\d+\/channels$/.test(url) && metodo === 'POST') return '🔒 Não consegui **criar o canal**. Na **categoria** onde ele é criado, o cargo do bot precisa de ✅ **Ver canal, Gerenciar canais e Gerenciar permissões** (um ❌ do @everyone na categoria bloqueia o bot também). Ou dê **Administrador** ao cargo do bot.';
+    if (/\/members\/\d+\/roles\//.test(url)) return '🔒 Não consegui **dar ou tirar um cargo**. O cargo do bot tem que ficar **acima** desse cargo na lista de cargos, e o bot não mexe no **dono do servidor**.';
+    if (/\/guilds\/\d+\/members\/\d+$/.test(url)) return '🔒 Não consegui **mexer nesse membro** (apelido, castigo...). O cargo do bot tem que estar **acima** do cargo mais alto dele, e o bot nunca mexe no **dono do servidor**.';
+    if (canal && /\/permissions\//.test(url)) return `🔒 Não consegui mudar as permissões em <#${canal}>. O bot precisa de ✅ **Gerenciar permissões** nesse canal.`;
+    if (canal) return `🔒 Me falta permissão em <#${canal}>. Dê ao cargo do bot ✅ **Ver canal, Enviar mensagens, Inserir links e Anexar arquivos** nesse canal (ou na categoria dele).`;
+    return '🔒 Me falta permissão pra fazer isso. Coloque o cargo do bot **acima** dos outros cargos ou dê **Administrador** a ele.';
+  }
   if (e?.code === 50001) return '🔒 Não consigo ver esse canal. Libere **Ver canal** pro cargo do bot nesse canal (ou na categoria).';
   if (/emoji/i.test(t)) return '😕 Um dos emojis das opções é inválido. Use um emoji normal (ex: 🎫) ou um emoji deste servidor, e corrija com `/ticket painel editar-opcao`.';
   if (e?.code === 50035) return '😕 O Discord recusou algum texto (muito longo ou inválido). Confira nomes, descrições e emojis das opções.';
   return '⚠️ Deu um erro: `' + t.slice(0, 180) + '`';
 }
 async function avisarErro(bot, i, e) {
-  console.error(`[bot ${bot.slot}] comando: ${e?.message || e}`);
+  console.error(`[bot ${bot.slot}] comando: ${e?.message || e}${e?.url ? ` (${e.method} ${String(e.url).replace(/^https?:\/\/[^/]+\/api\/v\d+/, '')})` : ''}`);
   if (!i.isRepliable?.()) return;
   const content = explicarErro(e);
   if (i.deferred || i.replied) await i.editReply({ content, embeds: [], components: [] }).catch(() => {});
