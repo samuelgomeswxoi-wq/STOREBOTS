@@ -483,7 +483,10 @@ async function avisarErro(bot, i, e) {
 async function tratarComando(bot, i) {
   if (!i.guildId) return;
   const ctx = { ehDonoDiscord };
-  if (temPolicia(bot) && i.isChatInputCommand() && policia.NOMES.has(i.commandName)) return policia.comando(i);
+  if (temPolicia(bot)) {
+    if (i.isChatInputCommand() && policia.NOMES.has(i.commandName)) return policia.comando(i);
+    if ((i.isButton() || i.isModalSubmit() || i.isStringSelectMenu()) && /^pf:/.test(i.customId)) return policia.componente(i);
+  }
   if (temExtras(bot)) {
     if ((i.isButton() || i.isModalSubmit() || i.isUserSelectMenu()) && /^ex:/.test(i.customId)) return extras.componente(i);
     if (i.isChatInputCommand() && extras.NOMES.has(i.commandName)) return extras.comando(i);

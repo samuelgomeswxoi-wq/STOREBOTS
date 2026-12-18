@@ -2,7 +2,10 @@
 // cargos na ordem certa, categorias, canais e todas as permissões.
 // Pode rodar de novo quantas vezes quiser: só cria o que falta e corrige as permissões.
 
-const { PermissionFlagsBits: P, ChannelType, EmbedBuilder, MessageFlags } = require('discord.js');
+const {
+  PermissionFlagsBits: P, ChannelType, EmbedBuilder, MessageFlags, ActionRowBuilder, ButtonBuilder, ButtonStyle,
+  StringSelectMenuBuilder, ModalBuilder, TextInputBuilder, TextInputStyle, AttachmentBuilder,
+} = require('discord.js');
 const store = require('./store');
 
 const EF = MessageFlags.Ephemeral;
@@ -108,8 +111,8 @@ const ESTRUTURA = [
     categoria: '🔔・Bem Vindos',
     ver: ['@everyone'], falar: 'comando',
     canais: [
-      { nome: '「🔔」bem-vindos', msg: 'boasvindas' },
-      { nome: '「❗」registro', falar: ['@everyone'], lento: 30, msg: 'registro' },
+      { nome: '「🔔」bem-vindos', painel: 'boasvindas' },
+      { nome: '「❗」registro', painel: 'registro' },
     ],
   },
   {
@@ -143,7 +146,7 @@ const ESTRUTURA = [
       { nome: '「💬」chat-comando', ver: 'lideranca', falar: 'lideranca' },
       { nome: '「💬」chat-policia' },
       { nome: '「🎬」mídia' },
-      { nome: '「📘」solicitar-curso', lento: 60 },
+      { nome: '「📘」solicitar-curso', falar: 'comando', painel: 'curso' },
       { nome: '「🔊」rádio 1', voz: true },
       { nome: '「🔊」rádio 2', voz: true },
       { nome: '「🔊」rádio 3', voz: true },
@@ -229,26 +232,12 @@ function overwrites(guild, ids, ver, falar, voz, botId) {
   return [...m.values()];
 }
 
-// ---------------- mensagens ----------------
-const AZUL = 0x1d4ed8;
-function mensagem(tipo, guild) {
-  if (tipo === 'boasvindas') {
-    return { embeds: [new EmbedBuilder().setColor(AZUL).setTitle(`👮 Bem-vindo à ${guild.name}!`).setDescription('Leia as regras e faça seu **registro** no canal de registro para receber sua patente.\nDepois do registro, o comando libera sua área.')] };
-  }
-  if (tipo === 'registro') {
-    return {
-      embeds: [new EmbedBuilder().setColor(AZUL).setTitle('❗ Registro').setDescription(
-        'Mande **uma mensagem** neste canal com:\n\n' +
-        '**Nome no RP:**\n**ID no jogo:**\n**Idade (OOC):**\n**Já foi policial? Onde?**\n\n' +
-        'Aguarde um membro do comando aprovar e dar seus cargos (**👮 Police Department 👮** + patente).'
-      )],
-    };
-  }
-  return null;
-}
-
 // ---------------- montar ----------------
-const salvo = (gid) => ((store.data.pf ||= {})[gid] ||= { cargos: {}, canais: {} });
+const salvo = (gid) => {
+  const s = ((store.data.pf ||= {})[gid] ||= { cargos: {}, canais: {} });
+  s.paineisCanal ||= {}; s.cfg ||= {}; s.pend ||= { rg: {}, cr: {} };
+  return s;
+};
 const mesmoNome = (a, b) => String(a).toLowerCase().replace(/\s+/g, '-') === String(b).toLowerCase().replace(/\s+/g, '-');
 
 async function montar(guild, me, progresso = () => {}) {
@@ -320,33 +309,29 @@ async function montar(guild, me, progresso = () => {}) {
         if (!canal) {
           canal = await guild.channels.create({ name: ch.nome, type: tipo, parent: categoria?.id, permissionOverwrites: ov, reason: 'PF /montarpf', ...extra });
           rel.canaisCriados++;
-          const m = ch.msg && mensagem(ch.msg, guild);
-          if (m) await canal.send(m).catch((e) => rel.avisos.push(`Mensagem em ${ch.nome}: ${e.message}`));
         } else {
           await canal.edit({ ...(categoria ? { parent: categoria.id } : {}), permissionOverwrites: ov, reason: 'PF /montarpf', ...extra });
           rel.canaisAtualizados++;
         }
         s.canais[k] = canal.id; ocupados.add(canal.id);
+        if (ch.painel) s.paineisCanal[ch.painel] = canal.id;
       } catch (e) { rel.avisos.push(`Canal ${ch.nome}: ${e.message}`); }
     }
   }
   try { await guild.channels.setPositions(catIds.map((id, i) => ({ channel: id, position: 10 + i }))); } catch {}
+  configPadrao(guild.id);
+  progresso('🧾 Enviando os painéis…');
+  for (const tipo of ['boasvindas', 'registro', 'curso']) {
+    const r = await garantirPainel(guild, tipo).catch((e) => ({ erro: e.message }));
+    if (r?.enviado) rel.paineis = (rel.paineis || 0) + 1;
+    if (r?.erro) rel.avisos.push(`Painel ${tipo}: ${r.erro}`);
+  }
   store.salvar();
   return rel;
 }
 
-// ---------------- comando ----------------
-const COMANDOS = [
-  {
-    name: 'montarpf',
-    description: 'Monta o servidor da Polícia Federal: cargos, categorias, canais e permissões',
-    default_member_permissions: String(P.Administrator),
-    dm_permission: false,
-  },
-];
-const NOMES = new Set(COMANDOS.map((c) => c.name));
-
-async function comando(i) {
+// ---------------- comandos ----------------
+async function comandoMontar(i) {
   if (!i.memberPermissions?.has(P.Administrator)) return i.reply({ content: '🔒 Só administradores podem usar este comando.', flags: EF });
   await i.deferReply({ flags: EF });
   try {
@@ -355,6 +340,7 @@ async function comando(i) {
       '✅ **Polícia Federal montada!**',
       `👮 Cargos: **${r.cargosCriados}** criados, **${r.cargosAtualizados}** ajustados`,
       `📂 Canais e categorias: **${r.canaisCriados}** criados, **${r.canaisAtualizados}** ajustados`,
+      `🧾 Painéis enviados: **${r.paineis || 0}** (os que já existiam ficaram)`,
       '',
       'Para liberar um policial: dê **👮 Police Department 👮** + a patente dele. Unidades (C.O.T., C.A.O.P., G.T.M., P.F.I., Acadepol) veem só a própria categoria.',
     ];
@@ -365,4 +351,388 @@ async function comando(i) {
   }
 }
 
-module.exports = { COMANDOS, NOMES, comando, montar, CARGOS, ESTRUTURA };
+
+
+// =====================================================================
+//  SISTEMAS: painéis, registro com aprovação, cursos e postagens
+// =====================================================================
+const COR = { azul: 0x1d4ed8, dourado: 0xf5c542, verde: 0x22c55e, vermelho: 0xe11d48, preto: 0x111111, roxo: 0x7c3aed, cinza: 0x64748b };
+const RODAPE = '👮 Polícia Federal • Departamento de Polícia RP';
+const CURSOS = CARGOS.filter((c) => c.k.startsWith('c_')).map((c) => ({ k: c.k, nome: c.nome.replace(/^📘\s*/, '') }));
+const ids = (gid) => salvo(gid).cargos;
+const temAlgum = (m, lista) => !!m && (m.permissions?.has(P.Administrator) || lista.some((id) => m.roles?.cache?.has(id)));
+const mencao = (lista) => lista.map((id) => `<@&${id}>`).join(' ');
+
+// quem aprova / quem pode, com padrões sensatos (dá pra trocar com /pfconfig)
+function configPadrao(gid) {
+  const s = salvo(gid), c = s.cfg, I = s.cargos;
+  const pega = (ks) => ks.map((k) => I[k]).filter(Boolean);
+  const acadLid = CARGOS.filter((x) => x.un === 'acadepol' && (x.lider || x.instrutor)).map((x) => x.k);
+  c.aprovaRegistro ||= pega([...quem.comando, 'superintendente', ...acadLid]);
+  c.cargosRegistro ||= pega(['pd', 'estagiario']);
+  c.podeCurso ||= pega(['pd']);
+  c.aprovaCurso ||= pega([...quem.comando, ...acadLid]);
+  c.canalAprovacao ||= s.canais['ch:👨‍🏫 ・ Acadepol:🧩・ᴀᴘʀᴏᴠᴀʀ-ᴛᴀɢ'] || null;
+  c.canalCursos ||= s.canais['ch:👨‍🏫 ・ Acadepol:「👨‍🏫」registro-cursos'] || null;
+  return c;
+}
+
+// ---------- painéis ----------
+function painel(tipo, guild) {
+  const marca = `PF•${tipo}`;
+  if (tipo === 'boasvindas') {
+    return {
+      embeds: [new EmbedBuilder().setColor(COR.azul).setTitle(`👮 Bem-vindo(a) à ${guild.name}`)
+        .setDescription(['Aqui é o **Departamento da Polícia Federal**.', '', '**1.** Leia as regras do servidor.', '**2.** Vá em **「❗」registro** e clique em **📝 Fazer registro**.', '**3.** Aguarde um superior aprovar. Você recebe sua patente automaticamente.', '', '> *Ordem · Disciplina · Honra*'].join('\n'))
+        .setThumbnail(guild.iconURL({ size: 256 })).setFooter({ text: `${RODAPE} • ${marca}` })],
+    };
+  }
+  if (tipo === 'registro') {
+    return {
+      embeds: [new EmbedBuilder().setColor(COR.dourado).setTitle('📋 Registro — Polícia Federal')
+        .setDescription(['Quer fazer parte da corporação? Faça seu registro clicando no botão abaixo.', '', '**Você vai informar:**', '> 🪪 Nome no RP', '> 🔢 ID no jogo', '> 🎂 Idade', '> 🚓 Experiência como policial', '> 💬 Por que quer entrar', '', '⏳ Depois de enviar, **aguarde a aprovação** de um superior. Você recebe os cargos e o apelido automaticamente.'].join('\n'))
+        .setFooter({ text: `${RODAPE} • ${marca}` })],
+      components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('pf:rg').setLabel('Fazer registro').setEmoji('📝').setStyle(ButtonStyle.Success))],
+    };
+  }
+  if (tipo === 'curso') {
+    const pode = configPadrao(guild.id).podeCurso;
+    return {
+      embeds: [new EmbedBuilder().setColor(COR.azul).setTitle('📘 Solicitar curso — Acadepol')
+        .setDescription(['Escolha abaixo o curso que você quer fazer. A **Acadepol** recebe seu pedido e um instrutor entra em contato.', '', ...CURSOS.map((c) => `> 📘 **${c.nome}**`), '', `🔒 Quem pode solicitar: ${pode.length ? mencao(pode) : 'todos'}`, '✅ Ao ser aprovado no curso, você ganha a tag do curso automaticamente.'].join('\n'))
+        .setFooter({ text: `${RODAPE} • ${marca}` })],
+      components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('pf:cs').setPlaceholder('📘 Escolha o curso…')
+        .addOptions(CURSOS.map((c) => ({ label: c.nome, value: c.k, emoji: '📘' }))))],
+    };
+  }
+  return null;
+}
+
+// manda o painel se ainda não tiver um do bot no canal (ou se forcar = true)
+async function garantirPainel(guild, tipo, forcar = false) {
+  const id = salvo(guild.id).paineisCanal[tipo];
+  const canal = id && guild.channels.cache.get(id);
+  if (!canal) return { erro: 'canal não encontrado (use /montarpf)' };
+  const msgs = await canal.messages.fetch({ limit: 30 }).catch(() => null);
+  const ja = msgs && [...msgs.values()].find((m) => m.author.id === guild.members.me.id && m.embeds[0]?.footer?.text?.includes(`PF•${tipo}`));
+  if (ja && !forcar) return { enviado: false };
+  if (ja && forcar) await ja.delete().catch(() => {});
+  await canal.send(painel(tipo, guild));
+  return { enviado: true };
+}
+
+// ---------- registro ----------
+function modalRegistro() {
+  const t = (id, label, estilo, ph, req = true, max = 100) => new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label).setStyle(estilo).setPlaceholder(ph).setRequired(req).setMaxLength(max));
+  return new ModalBuilder().setCustomId('pf:rgm').setTitle('📋 Registro — Polícia Federal').addComponents(
+    t('nome', 'Nome no RP', TextInputStyle.Short, 'Ex: Carlos Silva', true, 32),
+    t('id', 'ID no jogo', TextInputStyle.Short, 'Ex: 1234', true, 20),
+    t('idade', 'Idade', TextInputStyle.Short, 'Ex: 17', true, 3),
+    t('exp', 'Já foi policial? Onde?', TextInputStyle.Paragraph, 'Conte sua experiência (ou escreva "não")', true, 400),
+    t('motivo', 'Por que quer entrar na PF?', TextInputStyle.Paragraph, 'Fale um pouco sobre você', true, 400),
+  );
+}
+
+async function enviarRegistro(i) {
+  const s = salvo(i.guildId), c = configPadrao(i.guildId);
+  const f = (k) => i.fields.getTextInputValue(k).trim();
+  const canal = c.canalAprovacao && i.guild.channels.cache.get(c.canalAprovacao);
+  if (!canal) return i.reply({ content: '⚠️ O canal de aprovação não está configurado. Avise um superior (use `/pfconfig`).', flags: EF });
+  const e = new EmbedBuilder().setColor(COR.dourado).setTitle('📋 Novo registro aguardando aprovação')
+    .setThumbnail(i.user.displayAvatarURL({ size: 128 }))
+    .addFields(
+      { name: '👤 Membro', value: `<@${i.user.id}>`, inline: true },
+      { name: '🪪 Nome no RP', value: f('nome'), inline: true },
+      { name: '🔢 ID', value: f('id'), inline: true },
+      { name: '🎂 Idade', value: f('idade'), inline: true },
+      { name: '🚓 Experiência', value: f('exp').slice(0, 1000) },
+      { name: '💬 Motivo', value: f('motivo').slice(0, 1000) },
+      { name: '📌 Status', value: '⏳ Aguardando aprovação' },
+    ).setFooter({ text: `${RODAPE} • reg:${i.user.id}` }).setTimestamp();
+  const botoes = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`pf:rgok:${i.user.id}`).setLabel('Aprovar').setEmoji('✅').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`pf:rgno:${i.user.id}`).setLabel('Reprovar').setEmoji('❌').setStyle(ButtonStyle.Danger),
+  );
+  const msg = await canal.send({ content: c.aprovaRegistro.length ? `🔔 ${mencao(c.aprovaRegistro)}` : null, embeds: [e], components: [botoes], allowedMentions: { roles: c.aprovaRegistro } });
+  s.pend.rg[i.user.id] = msg.id; store.salvar();
+  return i.reply({ content: '✅ **Registro enviado!** Agora é só aguardar a aprovação de um superior. Você vai receber os cargos automaticamente.', flags: EF });
+}
+
+async function decidirRegistro(i, ok, uid, motivo) {
+  const s = salvo(i.guildId), c = configPadrao(i.guildId);
+  const e = EmbedBuilder.from(i.message.embeds[0]);
+  const campos = e.data.fields || [];
+  const nome = campos.find((x) => x.name.includes('Nome'))?.value || '';
+  const idJogo = campos.find((x) => x.name.includes('ID'))?.value || '';
+  const membro = await i.guild.members.fetch(uid).catch(() => null);
+  let extra = '';
+  if (ok) {
+    if (!membro) return i.editReply('⚠️ Esse membro não está mais no servidor.');
+    const dar = c.cargosRegistro.filter((r) => i.guild.roles.cache.has(r));
+    await membro.roles.add(dar, `Registro aprovado por ${i.user.tag}`);
+    await membro.setNickname(`${nome} | ${idJogo}`.slice(0, 32), 'Registro PF').catch(() => { extra = '\n⚠️ Não consegui trocar o apelido (cargo dele acima do bot ou é o dono).'; });
+  }
+  const status = ok ? `✅ **Aprovado** por <@${i.user.id}> <t:${Math.floor(Date.now() / 1000)}:R>` : `❌ **Reprovado** por <@${i.user.id}> <t:${Math.floor(Date.now() / 1000)}:R>${motivo ? `\n> ${motivo}` : ''}`;
+  e.setColor(ok ? COR.verde : COR.vermelho).setTitle(ok ? '📋 Registro aprovado' : '📋 Registro reprovado')
+    .setFields(campos.map((x) => (x.name.includes('Status') ? { ...x, value: status } : x)));
+  await i.message.edit({ content: null, embeds: [e], components: [] });
+  delete s.pend.rg[uid]; store.salvar();
+  membro?.send(ok ? `✅ Seu registro em **${i.guild.name}** foi **aprovado**! Bem-vindo(a) à Polícia Federal.` : `❌ Seu registro em **${i.guild.name}** foi **reprovado**.${motivo ? `\nMotivo: ${motivo}` : ''}`).catch(() => {});
+  return i.editReply((ok ? `✅ Registro de <@${uid}> aprovado. Cargos entregues.` : `❌ Registro de <@${uid}> reprovado.`) + extra);
+}
+
+// ---------- cursos ----------
+async function pedirCurso(i, k, obs, horario) {
+  const s = salvo(i.guildId), c = configPadrao(i.guildId);
+  const curso = CURSOS.find((x) => x.k === k);
+  const canal = c.canalCursos && i.guild.channels.cache.get(c.canalCursos);
+  if (!canal) return i.reply({ content: '⚠️ O canal de cursos não está configurado. Avise um superior (use `/pfconfig`).', flags: EF });
+  const e = new EmbedBuilder().setColor(COR.azul).setTitle(`📘 Pedido de curso — ${curso.nome}`)
+    .setThumbnail(i.user.displayAvatarURL({ size: 128 }))
+    .addFields(
+      { name: '👤 Aluno', value: `<@${i.user.id}>`, inline: true },
+      { name: '📘 Curso', value: curso.nome, inline: true },
+      { name: '🕒 Disponibilidade', value: horario || '—' },
+      { name: '💬 Observação', value: obs || '—' },
+      { name: '🎓 Instrutor', value: 'Ninguém assumiu ainda' },
+      { name: '📌 Status', value: '⏳ Aguardando instrutor' },
+    ).setFooter({ text: `${RODAPE} • curso:${i.user.id}:${k}` }).setTimestamp();
+  const botoes = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`pf:creu:${i.user.id}:${k}`).setLabel('Assumir').setEmoji('🙋').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`pf:crok:${i.user.id}:${k}`).setLabel('Aprovado no curso').setEmoji('✅').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`pf:crno:${i.user.id}:${k}`).setLabel('Reprovado').setEmoji('❌').setStyle(ButtonStyle.Danger),
+  );
+  const msg = await canal.send({ content: c.aprovaCurso.length ? `🔔 ${mencao(c.aprovaCurso)}` : null, embeds: [e], components: [botoes], allowedMentions: { roles: c.aprovaCurso } });
+  s.pend.cr[`${i.user.id}:${k}`] = msg.id; store.salvar();
+  return i.reply({ content: `✅ Pedido do **${curso.nome}** enviado pra Acadepol! Um instrutor vai entrar em contato.`, flags: EF });
+}
+
+async function decidirCurso(i, acao, uid, k, motivo) {
+  const s = salvo(i.guildId);
+  const curso = CURSOS.find((x) => x.k === k);
+  const e = EmbedBuilder.from(i.message.embeds[0]);
+  const campos = e.data.fields || [];
+  const set = (nome, valor) => campos.map((x) => (x.name.includes(nome) ? { ...x, value: valor } : x));
+  const agora = `<t:${Math.floor(Date.now() / 1000)}:f>`;
+  if (acao === 'eu') {
+    e.setFields(set('Instrutor', `<@${i.user.id}>`)).setColor(COR.dourado);
+    e.setFields((e.data.fields || []).map((x) => (x.name.includes('Status') ? { ...x, value: '🎓 Em andamento' } : x)));
+    await i.message.edit({ embeds: [e] });
+    i.guild.members.fetch(uid).then((m) => m.send(`🎓 <@${i.user.id}> assumiu seu pedido do **${curso.nome}** em **${i.guild.name}**. Fique de olho!`)).catch(() => {});
+    return i.editReply(`🙋 Você assumiu o curso de <@${uid}>.`);
+  }
+  const ok = acao === 'ok';
+  const membro = await i.guild.members.fetch(uid).catch(() => null);
+  if (ok && membro) {
+    const role = s.cargos[k];
+    if (role) await membro.roles.add(role, `Aprovado no ${curso.nome} por ${i.user.tag}`);
+  }
+  let f = set('Status', ok ? `✅ **Aprovado** em ${agora}` : `❌ **Reprovado** em ${agora}${motivo ? `\n> ${motivo}` : ''}`);
+  if (!campos.find((x) => x.name.includes('Instrutor'))?.value.includes('<@')) f = f.map((x) => (x.name.includes('Instrutor') ? { ...x, value: `<@${i.user.id}>` } : x));
+  e.setFields(f).setColor(ok ? COR.verde : COR.vermelho).setTitle(`📘 ${ok ? 'Curso concluído' : 'Curso reprovado'} — ${curso.nome}`);
+  await i.message.edit({ content: null, embeds: [e], components: [] });
+  delete s.pend.cr[`${uid}:${k}`]; store.salvar();
+  membro?.send(ok ? `🎓 Parabéns! Você foi **aprovado** no **${curso.nome}** em **${i.guild.name}** e ganhou a tag do curso.` : `📘 Você foi **reprovado** no **${curso.nome}** em **${i.guild.name}**.${motivo ? `\nMotivo: ${motivo}` : ''} Pode solicitar de novo depois.`).catch(() => {});
+  return i.editReply(ok ? `✅ <@${uid}> aprovado no **${curso.nome}**. Tag entregue e registro salvo.` : `❌ <@${uid}> reprovado no **${curso.nome}**.`);
+}
+
+// ---------- postagens (códigos, manual, código penal...) ----------
+const FORMATOS = [
+  '**Como escrever bonito no texto:**',
+  '`**negrito**` → **negrito**',
+  '`*itálico*` → *itálico*',
+  '`__sublinhado__` → __sublinhado__',
+  '`~~riscado~~` → ~~riscado~~',
+  '`||spoiler||` → ||spoiler||',
+  '`` `código` `` → `código`',
+  '`# Título` · `## Subtítulo` · `### Menor`',
+  '`-# texto pequeno` → texto cinza pequeno',
+  '`> citação` → barra do lado',
+  '`- item` ou `1. item` → listas',
+  '`[texto](https://link)` → link',
+  '`<@&ID_DO_CARGO>` · `<#ID_DO_CANAL>` → menções',
+  '`\\n` não precisa: aperte **Enter** pra pular linha.',
+].join('\n');
+
+const rascunhos = new Map(); // userId -> { canal, formato, cor, imagem }
+function modalPost(id, titulo = '', texto = '', rodape = '', formato = 'embed') {
+  const rows = [];
+  if (formato === 'embed') rows.push(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('titulo').setLabel('Título (opcional)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(256).setValue(titulo)));
+  rows.push(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('texto').setLabel('Texto (aceita **negrito**, # título…)').setStyle(TextInputStyle.Paragraph).setRequired(true).setMaxLength(4000).setValue(texto)));
+  if (formato === 'embed') rows.push(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('rodape').setLabel('Rodapé (opcional)').setStyle(TextInputStyle.Short).setRequired(false).setMaxLength(200).setValue(rodape)));
+  return new ModalBuilder().setCustomId(id).setTitle('📝 Mensagem da Polícia Federal').addComponents(...rows);
+}
+function montarPost(r, titulo, texto, rodape) {
+  const files = r.imagem ? [new AttachmentBuilder(r.imagem.buf, { name: r.imagem.nome })] : [];
+  if (r.formato === 'texto') {
+    const partes = []; let t = texto;
+    while (t.length > 2000) { let c = t.lastIndexOf('\n', 2000); if (c < 500) c = 2000; partes.push(t.slice(0, c)); t = t.slice(c); }
+    partes.push(t);
+    return partes.map((content, n) => ({ content, files: n === partes.length - 1 ? files : [], allowedMentions: { parse: [] } }));
+  }
+  const e = new EmbedBuilder().setColor(COR[r.cor] || COR.azul).setDescription(texto);
+  if (titulo) e.setTitle(titulo);
+  e.setFooter({ text: rodape || RODAPE }).setTimestamp();
+  if (r.imagem) e.setImage(`attachment://${r.imagem.nome}`);
+  return [{ embeds: [e], files, allowedMentions: { parse: [] } }];
+}
+
+// ---------- comandos ----------
+const opCargo = (name, description) => ({ type: 8, name, description, required: false });
+const opCanal = (name, description) => ({ type: 7, name, description, required: false, channel_types: [0] });
+const COMANDOS = [
+  { name: 'montarpf', description: 'Monta o servidor da Polícia Federal: cargos, canais, permissões e painéis', default_member_permissions: String(P.Administrator), dm_permission: false },
+  {
+    name: 'painelpf', description: 'Envia de novo um painel da Polícia Federal', default_member_permissions: String(P.Administrator), dm_permission: false,
+    options: [{ type: 3, name: 'qual', description: 'Qual painel', required: true, choices: [{ name: '📋 Registro', value: 'registro' }, { name: '📘 Solicitar curso', value: 'curso' }, { name: '🔔 Boas-vindas', value: 'boasvindas' }, { name: 'Todos', value: 'todos' }] }],
+  },
+  {
+    name: 'pfconfig', description: 'Configura quem aprova registros e cursos (sem opções = mostra a configuração)', default_member_permissions: String(P.Administrator), dm_permission: false,
+    options: [
+      opCargo('aprovador-registro', 'Cargo que pode aprovar registros (o comando geral sempre pode)'),
+      opCargo('cargo-registro', 'Patente que o aprovado ganha (junto com Police Department)'),
+      opCanal('canal-aprovacao', 'Canal onde chegam os registros'),
+      opCargo('pode-solicitar-curso', 'Cargo que pode solicitar cursos'),
+      opCargo('aprovador-curso', 'Cargo que pode aprovar cursos (o comando geral sempre pode)'),
+      opCanal('canal-cursos', 'Canal onde chegam os pedidos e o registro dos cursos'),
+    ],
+  },
+  {
+    name: 'postar', description: 'Envia uma mensagem bonita (códigos, manual, comunicados…) num canal', default_member_permissions: String(P.ManageMessages), dm_permission: false,
+    options: [
+      { type: 7, name: 'canal', description: 'Onde enviar', required: true, channel_types: [0, 5] },
+      { type: 3, name: 'formato', description: 'Caixa (embed) ou texto normal', required: false, choices: [{ name: '📦 Caixa (embed)', value: 'embed' }, { name: '📝 Texto normal', value: 'texto' }] },
+      { type: 3, name: 'cor', description: 'Cor da caixa', required: false, choices: Object.keys(COR).map((c) => ({ name: c, value: c })) },
+      { type: 11, name: 'imagem', description: 'Imagem (opcional)', required: false },
+    ],
+  },
+  { name: 'editarpost', description: 'Edita uma mensagem que o bot enviou', default_member_permissions: String(P.ManageMessages), dm_permission: false, options: [{ type: 3, name: 'link', description: 'Link da mensagem (botão direito → Copiar link)', required: true }] },
+  { name: 'formatos', description: 'Mostra como deixar o texto em negrito, título, citação…', dm_permission: false },
+];
+const NOMES = new Set(COMANDOS.map((c) => c.name));
+
+async function comando(i) {
+  const n = i.commandName;
+  if (n === 'montarpf') return comandoMontar(i);
+  if (n === 'formatos') return i.reply({ embeds: [new EmbedBuilder().setColor(COR.azul).setTitle('✍️ Formatos de texto').setDescription(FORMATOS)], flags: EF });
+  if (n === 'painelpf') {
+    await i.deferReply({ flags: EF });
+    configPadrao(i.guildId);
+    const tipos = i.options.getString('qual') === 'todos' ? ['boasvindas', 'registro', 'curso'] : [i.options.getString('qual')];
+    const out = [];
+    for (const t of tipos) { const r = await garantirPainel(i.guild, t, true).catch((e) => ({ erro: e.message })); out.push(r.erro ? `⚠️ ${t}: ${r.erro}` : `✅ ${t} enviado`); }
+    return i.editReply(out.join('\n'));
+  }
+  if (n === 'pfconfig') {
+    const c = configPadrao(i.guildId);
+    const r = (k) => i.options.getRole(k), ch = (k) => i.options.getChannel(k);
+    if (r('aprovador-registro')) c.aprovaRegistro = [r('aprovador-registro').id];
+    if (r('cargo-registro')) c.cargosRegistro = [...new Set([salvo(i.guildId).cargos.pd, r('cargo-registro').id].filter(Boolean))];
+    if (ch('canal-aprovacao')) c.canalAprovacao = ch('canal-aprovacao').id;
+    if (r('pode-solicitar-curso')) c.podeCurso = [r('pode-solicitar-curso').id];
+    if (r('aprovador-curso')) c.aprovaCurso = [r('aprovador-curso').id];
+    if (ch('canal-cursos')) c.canalCursos = ch('canal-cursos').id;
+    store.salvar();
+    const cmd = mencao(quem.comando.map((k) => salvo(i.guildId).cargos[k]).filter(Boolean));
+    const e = new EmbedBuilder().setColor(COR.dourado).setTitle('⚙️ Configuração da Polícia Federal').addFields(
+      { name: '📋 Aprovam registros', value: mencao(c.aprovaRegistro) || '—' },
+      { name: '🎖️ Aprovado ganha', value: mencao(c.cargosRegistro) || '—' },
+      { name: '📥 Canal dos registros', value: c.canalAprovacao ? `<#${c.canalAprovacao}>` : '—' },
+      { name: '📘 Podem solicitar curso', value: mencao(c.podeCurso) || 'todos' },
+      { name: '🎓 Aprovam cursos', value: mencao(c.aprovaCurso) || '—' },
+      { name: '📚 Canal dos cursos', value: c.canalCursos ? `<#${c.canalCursos}>` : '—' },
+    ).setFooter({ text: 'O comando geral e os administradores sempre podem aprovar.' });
+    return i.reply({ embeds: [e], flags: EF, allowedMentions: { parse: [] }, content: cmd ? `Comando geral: ${cmd}` : undefined });
+  }
+  if (n === 'postar') {
+    const canal = i.options.getChannel('canal');
+    const formato = i.options.getString('formato') || 'embed';
+    const anexo = i.options.getAttachment('imagem');
+    let imagem = null;
+    if (anexo) {
+      if (!/^image\//.test(anexo.contentType || '')) return i.reply({ content: '⚠️ O arquivo precisa ser uma imagem.', flags: EF });
+      if (anexo.size > 8 * 1024 * 1024) return i.reply({ content: '⚠️ Imagem grande demais (máx. 8 MB).', flags: EF });
+      const buf = Buffer.from(await (await fetch(anexo.url)).arrayBuffer());
+      imagem = { buf, nome: 'imagem.' + ((anexo.name.split('.').pop() || 'png').toLowerCase().replace(/[^a-z0-9]/g, '') || 'png') };
+    }
+    rascunhos.set(i.user.id, { canal: canal.id, formato, cor: i.options.getString('cor') || 'azul', imagem });
+    return i.showModal(modalPost('pf:post', '', '', '', formato));
+  }
+  if (n === 'editarpost') {
+    const m = /channels\/\d+\/(\d+)\/(\d+)/.exec(i.options.getString('link'));
+    if (!m) return i.reply({ content: '⚠️ Link inválido. Clique com o botão direito na mensagem → **Copiar link da mensagem**.', flags: EF });
+    const canal = i.guild.channels.cache.get(m[1]);
+    const msg = canal && (await canal.messages.fetch(m[2]).catch(() => null));
+    if (!msg || msg.author.id !== i.client.user.id) return i.reply({ content: '⚠️ Só dá pra editar mensagens que **este bot** enviou.', flags: EF });
+    const emb = msg.embeds[0];
+    const formato = emb ? 'embed' : 'texto';
+    rascunhos.set(i.user.id, { canal: canal.id, msg: msg.id, formato });
+    return i.showModal(modalPost('pf:edit', emb?.title || '', (emb ? emb.description : msg.content) || '', emb?.footer?.text === RODAPE ? '' : emb?.footer?.text || '', formato));
+  }
+}
+
+async function componente(i) {
+  const [, acao, uid, k] = i.customId.split(':');
+  const c = configPadrao(i.guildId), s = salvo(i.guildId);
+
+  // registro
+  if (acao === 'rg') {
+    if (s.cargos.pd && i.member.roles.cache.has(s.cargos.pd)) return i.reply({ content: '✅ Você já é registrado na Polícia Federal.', flags: EF });
+    if (s.pend.rg[i.user.id]) return i.reply({ content: '⏳ Você já tem um registro aguardando aprovação. Aguarde!', flags: EF });
+    return i.showModal(modalRegistro());
+  }
+  if (acao === 'rgm') return enviarRegistro(i);
+  if (acao === 'rgok' || acao === 'rgno') {
+    if (!temAlgum(i.member, [...c.aprovaRegistro, ...quem.comando.map((x) => s.cargos[x])])) return i.reply({ content: '🔒 Você não pode aprovar registros.', flags: EF });
+    if (acao === 'rgno') return i.showModal(new ModalBuilder().setCustomId(`pf:rgnm:${uid}`).setTitle('❌ Reprovar registro').addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('motivo').setLabel('Motivo (a pessoa recebe por mensagem)').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300))));
+    await i.deferReply({ flags: EF });
+    return decidirRegistro(i, true, uid);
+  }
+  if (acao === 'rgnm') { await i.deferReply({ flags: EF }); return decidirRegistro(i, false, uid, i.fields.getTextInputValue('motivo').trim()); }
+
+  // cursos
+  if (acao === 'cs') {
+    const curso = i.values[0];
+    if (c.podeCurso.length && !temAlgum(i.member, c.podeCurso)) return i.reply({ content: `🔒 Só ${mencao(c.podeCurso)} pode solicitar cursos.`, flags: EF, allowedMentions: { parse: [] } });
+    if (s.cargos[curso] && i.member.roles.cache.has(s.cargos[curso])) return i.reply({ content: '✅ Você já tem esse curso!', flags: EF });
+    if (s.pend.cr[`${i.user.id}:${curso}`]) return i.reply({ content: '⏳ Você já pediu esse curso. Aguarde um instrutor.', flags: EF });
+    const nome = CURSOS.find((x) => x.k === curso).nome;
+    return i.showModal(new ModalBuilder().setCustomId(`pf:csm:${curso}`).setTitle(`📘 ${nome}`.slice(0, 45)).addComponents(
+      new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('horario').setLabel('Quando você pode fazer o curso?').setStyle(TextInputStyle.Short).setPlaceholder('Ex: hoje 20h, fim de semana à tarde').setRequired(true).setMaxLength(100)),
+      new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('obs').setLabel('Observação (opcional)').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300)),
+    ));
+  }
+  if (acao === 'csm') return pedirCurso(i, uid, i.fields.getTextInputValue('obs').trim(), i.fields.getTextInputValue('horario').trim());
+  if (['creu', 'crok', 'crno'].includes(acao)) {
+    if (!temAlgum(i.member, [...c.aprovaCurso, ...quem.comando.map((x) => s.cargos[x])])) return i.reply({ content: '🔒 Só instrutores podem fazer isso.', flags: EF });
+    if (acao === 'crno') return i.showModal(new ModalBuilder().setCustomId(`pf:crnm:${uid}:${k}`).setTitle('❌ Reprovar no curso').addComponents(new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId('motivo').setLabel('Motivo (o aluno recebe por mensagem)').setStyle(TextInputStyle.Paragraph).setRequired(false).setMaxLength(300))));
+    await i.deferReply({ flags: EF });
+    return decidirCurso(i, acao === 'creu' ? 'eu' : 'ok', uid, k);
+  }
+  if (acao === 'crnm') { await i.deferReply({ flags: EF }); return decidirCurso(i, 'no', uid, k, i.fields.getTextInputValue('motivo').trim()); }
+
+  // postagens
+  if (acao === 'post' || acao === 'edit') {
+    const r = rascunhos.get(i.user.id);
+    if (!r) return i.reply({ content: '⚠️ Esse formulário expirou. Use o comando de novo.', flags: EF });
+    rascunhos.delete(i.user.id);
+    const get = (id) => { try { return i.fields.getTextInputValue(id).trim(); } catch { return ''; } };
+    const canal = i.guild.channels.cache.get(r.canal);
+    await i.deferReply({ flags: EF });
+    if (acao === 'edit') {
+      const msg = await canal.messages.fetch(r.msg);
+      const antigo = msg.embeds[0];
+      if (r.formato === 'texto') await msg.edit({ content: get('texto').slice(0, 2000) });
+      else {
+        const e = EmbedBuilder.from(antigo).setDescription(get('texto')).setTitle(get('titulo') || null).setFooter({ text: get('rodape') || RODAPE });
+        await msg.edit({ embeds: [e] });
+      }
+      return i.editReply(`✏️ Mensagem editada: ${msg.url}`);
+    }
+    let ultima = null;
+    for (const parte of montarPost(r, get('titulo'), get('texto'), get('rodape'))) ultima = await canal.send(parte);
+    return i.editReply(`✅ Enviado em ${canal}: ${ultima.url}\n-# Pra corrigir depois: \`/editarpost\` com o link da mensagem.`);
+  }
+}
+
+module.exports = { COMANDOS, NOMES, comando, componente, montar, CARGOS, ESTRUTURA, _teste: { painel, modalRegistro, modalPost, montarPost, CURSOS } };

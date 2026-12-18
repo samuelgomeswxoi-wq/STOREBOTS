@@ -166,3 +166,6 @@ Ele cria/ajusta todos os cargos (Direção, patentes, Acadepol, C.O.T., C.A.O.P.
 as categorias e canais com as permissões certas. Pode rodar de novo: só cria o que falta e corrige as permissões.
 - Policial novo: dê **👮 Police Department 👮** + a patente.
 - Cada unidade vê só a própria categoria; o comando geral (Prefeitura → Delegado) vê e fala em tudo.
+- `/montarpf` também envia os painéis (boas-vindas, registro e solicitar curso) se ainda não existirem.
+- `/painelpf` reenvia um painel · `/pfconfig` define quem aprova registros/cursos, quem pode pedir curso e os canais.
+- `/postar` envia mensagens bonitas (embed ou texto, cor, imagem) nos canais de código, manual etc. · `/editarpost` edita · `/formatos` mostra **negrito**, # título, > citação…
