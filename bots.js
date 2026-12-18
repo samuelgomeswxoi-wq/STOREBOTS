@@ -76,9 +76,10 @@ function traduzirErro(e) {
 
 // ---------------- cliente ----------------
 // modo: 'comandos' (bot base: membros + convites), 'loja' (bots vendidos: membros) ou 'simples'
-function criarCliente(modo = 'simples', { mensagens = false, conteudo = false, seg = false, ext = false, semMembros = false } = {}) {
+function criarCliente(modo = 'simples', { mensagens = false, conteudo = false, seg = false, ext = false, pol = false, semMembros = false } = {}) {
   const intents = [GatewayIntentBits.Guilds];
-  if (modo !== 'simples' || ((seg || ext) && !semMembros)) intents.push(GatewayIntentBits.GuildMembers);
+  // pol: bot da Polícia Federal precisa saber quem entra pra dar o cargo 👤 Membro
+  if (modo !== 'simples' || ((seg || ext || pol) && !semMembros)) intents.push(GatewayIntentBits.GuildMembers);
   if (seg) intents.push(GatewayIntentBits.GuildWebhooks);
   if (seg || ext) intents.push(GatewayIntentBits.GuildModeration);
   if (ext && modo !== 'comandos') intents.push(GatewayIntentBits.GuildInvites);
@@ -89,7 +90,7 @@ function criarCliente(modo = 'simples', { mensagens = false, conteudo = false, s
   if (conteudo) intents.push(GatewayIntentBits.MessageContent);
   return new Client({
     intents,
-    partials: modo !== 'simples' || seg || ext ? [Partials.GuildMember, Partials.User] : [],
+    partials: modo !== 'simples' || seg || ext || pol ? [Partials.GuildMember, Partials.User] : [],
     makeCache: Options.cacheWithLimits({
       ...Options.DefaultMakeCacheSettings,
       MessageManager: 0,
@@ -195,8 +196,9 @@ async function ligar(bot) {
   const ehSeg = temSeguranca(bot);
   const conteudo = (ehComandos || ehSeg) && !bot.semConteudo;
   const ehExt = temExtras(bot);
-  const extra = modo !== 'simples' || conteudo || ((ehSeg || ehExt) && !bot.semMembros);
-  const client = criarCliente(modo, { mensagens: ehComandos || ehSeg, conteudo, seg: ehSeg, ext: ehExt, semMembros: bot.semMembros });
+  const ehPol = temPolicia(bot);
+  const extra = modo !== 'simples' || conteudo || ((ehSeg || ehExt || ehPol) && !bot.semMembros);
+  const client = criarCliente(modo, { mensagens: ehComandos || ehSeg, conteudo, seg: ehSeg, ext: ehExt, pol: ehPol, semMembros: bot.semMembros });
   bot.client = client;
   bot.status = 'conectando';
 
@@ -236,6 +238,8 @@ async function ligar(bot) {
   }
   if (ehSeg) seguranca.ligarEventos(client, atual);
   if (ehExt) extras.ligarEventos(client, atual);
+  // Polícia Federal: quem entra no servidor já ganha 👤 Membro
+  if (ehPol && !bot.semMembros) client.on('guildMemberAdd', (m) => atual() && policia.entrou(m).catch((e) => console.error(`[bot ${bot.slot} PF entrada]`, e.message)));
   if (ehComandos) client.on('messageCreate', (m) => atual() && require('./ia').mensagemDiscord(m).catch((e) => console.error('[store.ai]', e.message)));
   client.on('guildDelete', (g) => limparPendente(bot.slot, g.id));
   client.on('interactionCreate', (i) => atual() && tratarComando(bot, i).catch((e) => avisarErro(bot, i, e)));

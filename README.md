@@ -164,8 +164,10 @@ Os bots dos clientes rodam no **agente de host** (pasta `host-agente`, no seu PC
 No servidor da polícia, um administrador usa **`/montarpf`** (o bot precisa de **Administrador** e ficar no **topo** dos cargos).
 Ele cria/ajusta todos os cargos (Direção, patentes, Acadepol, C.O.T., C.A.O.P., G.T.M., P.F.I., cursos e táticos),
 as categorias e canais com as permissões certas. Pode rodar de novo: só cria o que falta e corrige as permissões.
-- Policial novo: dê **👮 Police Department 👮** + a patente.
+- Fluxo do registro: a pessoa se registra e vira **👤 Membro**; quando aprovam, sai de Membro e ganha **👮 Departamento da PF 👮** + a patente.
 - Cada unidade vê só a própria categoria; o comando geral (Prefeitura → Delegado) vê e fala em tudo.
 - `/montarpf` também envia os painéis (boas-vindas, registro e solicitar curso) se ainda não existirem.
 - `/painelpf` reenvia um painel · `/pfconfig` define quem aprova registros/cursos, quem pode pedir curso e os canais.
 - `/postar` envia mensagens bonitas (embed ou texto, cor, imagem) nos canais de código, manual etc. · `/editarpost` edita · `/formatos` mostra **negrito**, # título, > citação…
+- Atendimento (ticket) no canal 「🎫」atendimento: Denúncia Civil, Denúncia contra a PF (só o comando vê), Denúncia Discord e Dúvidas Gerais. Ao fechar, a conversa vai em .txt pro 「📁」logs-tickets.
+- O `/montarpf` tira Administrador/permissões de staff do @everyone e faz canais antigos nas categorias da PF seguirem as permissões da categoria.

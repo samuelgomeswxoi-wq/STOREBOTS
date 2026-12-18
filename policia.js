@@ -74,7 +74,9 @@ const CARGOS = [
   { k: 'pfi_est', nome: '🕵️ Estagiario P.F.I.', cor: 0xddd6fe, hoist: false, perms: BASE, un: 'pfi' },
   SEP('sep7'),
   // cargo de todo policial: libera a área da polícia. Dê junto com a patente.
-  { k: 'pd', nome: '👮 Police Department 👮', cor: 0x1e40af, hoist: false, perms: BASE, pd: true },
+  { k: 'pd', nome: '👮 Departamento da PF 👮', cor: 0x1e40af, hoist: true, perms: BASE, pd: true, renomear: true },
+  // quem fez o registro e está aguardando (ou foi recusado): vê só a primeira categoria, igual a quem não tem cargo
+  { k: 'membro', nome: '👤 Membro', cor: 0x94a3b8, hoist: true, perms: BASE },
   // tags de curso e de tático (só marcação, sem permissão extra)
   { k: 'c_modulacao', nome: '📘 Curso De Modulação', cor: 0x38bdf8, hoist: false, perms: [] },
   { k: 'c_conduta', nome: '📘 Curso De Conduta', cor: 0x38bdf8, hoist: false, perms: [] },
@@ -113,6 +115,7 @@ const ESTRUTURA = [
     canais: [
       { nome: '「🔔」bem-vindos', painel: 'boasvindas' },
       { nome: '「❗」registro', painel: 'registro' },
+      { nome: '「🎫」atendimento', painel: 'ticket' },
     ],
   },
   {
@@ -190,6 +193,13 @@ const ESTRUTURA = [
     ],
   },
   {
+    categoria: '🎫・Tickets',
+    ver: 'comando', falar: 'comando', tickets: true,
+    canais: [
+      { nome: '「📁」logs-tickets', logTickets: true },
+    ],
+  },
+  {
     categoria: '👨‍🏫 ・ Acadepol',
     ver: ['comando', ...quem.un('acadepol')], falar: ['comando', ...quem.un('acadepol')],
     canais: [
@@ -235,7 +245,7 @@ function overwrites(guild, ids, ver, falar, voz, botId) {
 // ---------------- montar ----------------
 const salvo = (gid) => {
   const s = ((store.data.pf ||= {})[gid] ||= { cargos: {}, canais: {} });
-  s.paineisCanal ||= {}; s.cfg ||= {}; s.pend ||= { rg: {}, cr: {} };
+  s.paineisCanal ||= {}; s.cfg ||= {}; s.pend ||= { rg: {}, cr: {} }; s.tickets ||= {}; s.ticketN ||= 0;
   return s;
 };
 const mesmoNome = (a, b) => String(a).toLowerCase().replace(/\s+/g, '-') === String(b).toLowerCase().replace(/\s+/g, '-');
@@ -256,7 +266,7 @@ async function montar(guild, me, progresso = () => {}) {
   let posAlvo = topo - 1;
   for (const def of CARGOS) {
     let role = s.cargos[def.k] && guild.roles.cache.get(s.cargos[def.k]);
-    if (!role) role = guild.roles.cache.find((r) => !r.managed && !usados.has(r.id) && r.name === def.nome && r.position < topo);
+    if (!role) role = guild.roles.cache.find((r) => !r.managed && !usados.has(r.id) && (r.name === def.nome || (def.k === 'pd' && r.name === '👮 Police Department 👮')) && r.position < topo);
     try {
       if (!role) {
         role = await guild.roles.create({ name: def.nome, color: def.cor, hoist: def.hoist, permissions: def.perms, mentionable: !def.sep, reason: 'PF /montarpf' });
@@ -264,7 +274,7 @@ async function montar(guild, me, progresso = () => {}) {
       } else if (role.position >= topo) {
         rel.avisos.push(`Não mexi em **${role.name}**: está acima do cargo do bot.`);
       } else {
-        await role.edit({ permissions: def.perms, hoist: def.hoist, reason: 'PF /montarpf' });
+        await role.edit({ permissions: def.perms, hoist: def.hoist, ...(def.renomear && role.name !== def.nome ? { name: def.nome } : {}), reason: 'PF /montarpf' });
         rel.cargosAtualizados++;
       }
     } catch (e) { rel.avisos.push(`Cargo ${def.nome}: ${e.message}`); }
@@ -276,6 +286,20 @@ async function montar(guild, me, progresso = () => {}) {
     await guild.roles.setPositions(ordem.map((r, i) => ({ role: r.id, position: Math.max(1, topo - 1 - i) })));
   } catch (e) { rel.avisos.push(`Ordem dos cargos: ${e.message}`); }
   store.salvar();
+
+  // ---- @everyone seguro ----
+  // se o @everyone tiver Administrador (ou permissões de gerência), quem não tem cargo vê e mexe em tudo
+  const PERIGO = [P.Administrator, P.ManageGuild, P.ManageRoles, P.ManageChannels, P.KickMembers, P.BanMembers, P.ManageMessages, P.MentionEveryone, P.ModerateMembers, P.ManageWebhooks, P.ViewAuditLog, P.ManageNicknames, P.ManageThreads, P.ManageEvents, P.ManageGuildExpressions];
+  const ev = guild.roles.everyone;
+  if (PERIGO.some((p) => ev.permissions.has(p, false))) {
+    const tinhaAdm = ev.permissions.has(P.Administrator, false);
+    try {
+      await ev.setPermissions(ev.permissions.remove(PERIGO), 'PF /montarpf: @everyone sem poderes de staff');
+      rel.avisos.unshift(tinhaAdm ? '🚨 O **@everyone tinha Administrador** (por isso quem não tem cargo via tudo). **Removi.**' : 'O @everyone tinha permissões de staff. Removi.');
+    } catch (e) { rel.avisos.unshift(`🚨 O @everyone tem Administrador/permissões de staff e não consegui tirar: ${e.message}`); }
+  }
+  const comAdm = guild.roles.cache.filter((r) => r.id !== ev.id && !r.managed && r.permissions.has(P.Administrator));
+  if (comAdm.size) rel.avisos.push(`Cargos com **Administrador** (veem TODOS os canais): ${comAdm.map((r) => r.name).slice(0, 8).join(', ')}. Se algum deles é dado pra todo mundo, tire o Administrador dele.`);
 
   // ---- canais ----
   progresso('📂 Criando categorias, canais e permissões…');
@@ -297,6 +321,7 @@ async function montar(guild, me, progresso = () => {}) {
         if (!categoria) { categoria = await guild.channels.create({ name: cat.categoria, type: ChannelType.GuildCategory, permissionOverwrites: ov, reason: 'PF /montarpf' }); rel.canaisCriados++; }
         else { await categoria.permissionOverwrites.set(ov, 'PF /montarpf'); rel.canaisAtualizados++; }
         s.canais[k] = categoria.id; ocupados.add(categoria.id); catIds.push(categoria.id);
+        if (cat.tickets) s.catTickets = categoria.id;
       } catch (e) { rel.avisos.push(`Categoria ${cat.categoria}: ${e.message}`); continue; }
     }
     for (const ch of cat.canais) {
@@ -315,17 +340,27 @@ async function montar(guild, me, progresso = () => {}) {
         }
         s.canais[k] = canal.id; ocupados.add(canal.id);
         if (ch.painel) s.paineisCanal[ch.painel] = canal.id;
+        if (ch.logTickets) s.logTickets = canal.id;
       } catch (e) { rel.avisos.push(`Canal ${ch.nome}: ${e.message}`); }
     }
   }
   try { await guild.channels.setPositions(catIds.map((id, i) => ({ channel: id, position: 10 + i }))); } catch {}
+  // canais que já existiam nas categorias da PF (e não estão na lista) ficam com as permissões da categoria
+  let sincronizados = 0;
+  for (const c of guild.channels.cache.values()) {
+    if (!c.parentId || !catIds.includes(c.parentId) || ocupados.has(c.id) || c.parentId === s.catTickets) continue;
+    try { await c.lockPermissions(); sincronizados++; } catch (e) { rel.avisos.push(`Canal ${c.name}: ${e.message}`); }
+  }
+  if (sincronizados) rel.avisos.push(`${sincronizados} canal(is) extra(s) nas categorias da PF agora seguem as permissões da categoria (veja se tem canal repetido pra apagar).`);
   configPadrao(guild.id);
   progresso('🧾 Enviando os painéis…');
-  for (const tipo of ['boasvindas', 'registro', 'curso']) {
+  for (const tipo of ['boasvindas', 'registro', 'curso', 'ticket']) {
     const r = await garantirPainel(guild, tipo).catch((e) => ({ erro: e.message }));
     if (r?.enviado) rel.paineis = (rel.paineis || 0) + 1;
     if (r?.erro) rel.avisos.push(`Painel ${tipo}: ${r.erro}`);
   }
+  progresso('👤 Dando o cargo Membro pra quem está sem cargo…');
+  await darMembroATodos(guild, rel);
   store.salvar();
   return rel;
 }
@@ -342,7 +377,7 @@ async function comandoMontar(i) {
       `📂 Canais e categorias: **${r.canaisCriados}** criados, **${r.canaisAtualizados}** ajustados`,
       `🧾 Painéis enviados: **${r.paineis || 0}** (os que já existiam ficaram)`,
       '',
-      'Para liberar um policial: dê **👮 Police Department 👮** + a patente dele. Unidades (C.O.T., C.A.O.P., G.T.M., P.F.I., Acadepol) veem só a própria categoria.',
+      'Fluxo: entrou no servidor → **👤 Membro** → registro aprovado → **👮 Departamento da PF 👮** + patente. Unidades (C.O.T., C.A.O.P., G.T.M., P.F.I., Acadepol) veem só a própria categoria.',
     ];
     if (r.avisos.length) linhas.push('', '⚠️ **Avisos:**', ...r.avisos.slice(0, 10).map((a) => '• ' + a));
     await i.editReply(linhas.join('\n').slice(0, 1990));
@@ -383,14 +418,14 @@ function painel(tipo, guild) {
   if (tipo === 'boasvindas') {
     return {
       embeds: [new EmbedBuilder().setColor(COR.azul).setTitle(`👮 Bem-vindo(a) à ${guild.name}`)
-        .setDescription(['Aqui é o **Departamento da Polícia Federal**.', '', '**1.** Leia as regras do servidor.', '**2.** Vá em **「❗」registro** e clique em **📝 Fazer registro**.', '**3.** Aguarde um superior aprovar. Você recebe sua patente automaticamente.', '', '> *Ordem · Disciplina · Honra*'].join('\n'))
+        .setDescription(['Aqui é o **Departamento da Polícia Federal**.', '', '**1.** Leia as regras do servidor.', '**2.** Vá em **「❗」registro** e clique em **📝 Fazer registro**.', '**3.** Você já entrou como **👤 Membro**: agora é só aguardar a aprovação.', '**4.** Aprovado? Você entra no **👮 Departamento da PF 👮** com sua patente.', '', '> *Ordem · Disciplina · Honra*'].join('\n'))
         .setThumbnail(guild.iconURL({ size: 256 })).setFooter({ text: `${RODAPE} • ${marca}` })],
     };
   }
   if (tipo === 'registro') {
     return {
       embeds: [new EmbedBuilder().setColor(COR.dourado).setTitle('📋 Registro — Polícia Federal')
-        .setDescription(['Quer fazer parte da corporação? Faça seu registro clicando no botão abaixo.', '', '**Você vai informar:**', '> 🪪 Nome no RP', '> 🔢 ID no jogo', '> 🎂 Idade', '> 🚓 Experiência como policial', '> 💬 Por que quer entrar', '', '⏳ Depois de enviar, **aguarde a aprovação** de um superior. Você recebe os cargos e o apelido automaticamente.'].join('\n'))
+        .setDescription(['Quer fazer parte da corporação? Faça seu registro clicando no botão abaixo.', '', '**Você vai informar:**', '> 🪪 Nome no RP', '> 🔢 ID no jogo', '> 🎂 Idade', '> 🚓 Experiência como policial', '> 💬 Por que quer entrar', '', '⏳ Quando um superior **aprovar**, você sai de **👤 Membro** e entra no **👮 Departamento da PF 👮**, com a patente e o apelido automaticamente.'].join('\n'))
         .setFooter({ text: `${RODAPE} • ${marca}` })],
       components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('pf:rg').setLabel('Fazer registro').setEmoji('📝').setStyle(ButtonStyle.Success))],
     };
@@ -403,6 +438,15 @@ function painel(tipo, guild) {
         .setFooter({ text: `${RODAPE} • ${marca}` })],
       components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('pf:cs').setPlaceholder('📘 Escolha o curso…')
         .addOptions(CURSOS.map((c) => ({ label: c.nome, value: c.k, emoji: '📘' }))))],
+    };
+  }
+  if (tipo === 'ticket') {
+    return {
+      embeds: [new EmbedBuilder().setColor(COR.azul).setTitle('🎫 Atendimento — Polícia Federal')
+        .setDescription(['Precisa falar com a Polícia Federal? Escolha abaixo o **tipo de atendimento**.', '', ...Object.values(TIPOS).map((t) => `> ${t.emoji} **${t.nome}** — ${t.desc}`), '', '🔒 Seu ticket é **privado**: só você e a equipe responsável veem.', '⚠️ Abra ticket só com motivo. Denúncia falsa é punida.'].join('\n'))
+        .setFooter({ text: `${RODAPE} • PF•ticket` })],
+      components: [new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId('pf:tk').setPlaceholder('🎫 Escolha o tipo de atendimento…')
+        .addOptions(Object.entries(TIPOS).map(([k, t]) => ({ label: t.nome, value: k, emoji: t.emoji, description: t.desc.slice(0, 100) }))))],
     };
   }
   return null;
@@ -455,7 +499,8 @@ async function enviarRegistro(i) {
   );
   const msg = await canal.send({ content: c.aprovaRegistro.length ? `🔔 ${mencao(c.aprovaRegistro)}` : null, embeds: [e], components: [botoes], allowedMentions: { roles: c.aprovaRegistro } });
   s.pend.rg[i.user.id] = msg.id; store.salvar();
-  return i.reply({ content: '✅ **Registro enviado!** Agora é só aguardar a aprovação de um superior. Você vai receber os cargos automaticamente.', flags: EF });
+  if (s.cargos.membro) await i.member.roles.add(s.cargos.membro, 'Fez o registro da PF').catch(() => {});
+  return i.reply({ content: '✅ **Registro enviado!** Aguarde a aprovação.\nQuando um superior aprovar, você entra no **👮 Departamento da PF 👮** e recebe sua patente.', flags: EF });
 }
 
 async function decidirRegistro(i, ok, uid, motivo) {
@@ -470,6 +515,7 @@ async function decidirRegistro(i, ok, uid, motivo) {
     if (!membro) return i.editReply('⚠️ Esse membro não está mais no servidor.');
     const dar = c.cargosRegistro.filter((r) => i.guild.roles.cache.has(r));
     await membro.roles.add(dar, `Registro aprovado por ${i.user.tag}`);
+    if (s.cargos.membro && membro.roles.cache.has(s.cargos.membro)) await membro.roles.remove(s.cargos.membro, 'Entrou no Departamento da PF').catch(() => {});
     await membro.setNickname(`${nome} | ${idJogo}`.slice(0, 32), 'Registro PF').catch(() => { extra = '\n⚠️ Não consegui trocar o apelido (cargo dele acima do bot ou é o dono).'; });
   }
   const status = ok ? `✅ **Aprovado** por <@${i.user.id}> <t:${Math.floor(Date.now() / 1000)}:R>` : `❌ **Reprovado** por <@${i.user.id}> <t:${Math.floor(Date.now() / 1000)}:R>${motivo ? `\n> ${motivo}` : ''}`;
@@ -477,7 +523,7 @@ async function decidirRegistro(i, ok, uid, motivo) {
     .setFields(campos.map((x) => (x.name.includes('Status') ? { ...x, value: status } : x)));
   await i.message.edit({ content: null, embeds: [e], components: [] });
   delete s.pend.rg[uid]; store.salvar();
-  membro?.send(ok ? `✅ Seu registro em **${i.guild.name}** foi **aprovado**! Bem-vindo(a) à Polícia Federal.` : `❌ Seu registro em **${i.guild.name}** foi **reprovado**.${motivo ? `\nMotivo: ${motivo}` : ''}`).catch(() => {});
+  membro?.send(ok ? `✅ Seu registro em **${i.guild.name}** foi **aprovado**! Agora você faz parte do **👮 Departamento da PF 👮**.` : `❌ Seu registro em **${i.guild.name}** foi **reprovado**.${motivo ? `\nMotivo: ${motivo}` : ''}`).catch(() => {});
   return i.editReply((ok ? `✅ Registro de <@${uid}> aprovado. Cargos entregues.` : `❌ Registro de <@${uid}> reprovado.`) + extra);
 }
 
@@ -577,6 +623,104 @@ function montarPost(r, titulo, texto, rodape) {
   return [{ embeds: [e], files, allowedMentions: { parse: [] } }];
 }
 
+// ---------- tickets ----------
+const acadInstr = CARGOS.filter((x) => x.un === 'acadepol' && (x.lider || x.instrutor)).map((x) => x.k);
+const TIPOS = {
+  civil: {
+    nome: 'Denúncia Civil', emoji: '🧑', prefixo: 'civil', desc: 'Denunciar um cidadão (civil) da cidade',
+    resp: [...quem.comando, 'superintendente', 'escrivao', 'perito'],
+    campos: [['quem', 'Quem você quer denunciar?', 'Nome e ID no jogo', true, 'curto'], ['oque', 'O que aconteceu?', 'Conte com detalhes: onde, quando, como', true, 'longo'], ['provas', 'Provas (links de vídeo ou print)', 'Cole os links aqui', false, 'longo']],
+  },
+  policia: {
+    nome: 'Denúncia contra a Polícia Federal', emoji: '👮', prefixo: 'corregedoria', desc: 'Denunciar um policial da PF (vai direto pro comando)',
+    resp: [...quem.comando],
+    campos: [['quem', 'Qual policial? (nome, ID e patente)', 'Ex: Agente Silva, ID 1234', true, 'curto'], ['oque', 'O que ele fez?', 'Conte com detalhes: onde, quando, como', true, 'longo'], ['provas', 'Provas (links de vídeo ou print)', 'Sem prova a denúncia pode ser arquivada', false, 'longo']],
+  },
+  discord: {
+    nome: 'Denúncia Discord', emoji: '💬', prefixo: 'discord', desc: 'Problema aqui no servidor do Discord',
+    resp: [...quem.comando],
+    campos: [['quem', 'Quem? (@ ou ID do Discord)', 'Ex: @fulano', true, 'curto'], ['oque', 'O que aconteceu?', 'Ofensa, spam, divulgação, invasão…', true, 'longo'], ['provas', 'Provas (links de print)', 'Cole os links aqui', false, 'longo']],
+  },
+  duvida: {
+    nome: 'Dúvidas Gerais', emoji: '❓', prefixo: 'duvida', desc: 'Tirar dúvidas sobre a PF, cursos, registro…',
+    resp: [...quem.comando, 'superintendente', ...acadInstr],
+    campos: [['assunto', 'Assunto', 'Ex: registro, curso, patente…', true, 'curto'], ['oque', 'Qual é a sua dúvida?', 'Escreva sua dúvida', true, 'longo']],
+  },
+};
+const respIds = (gid, tipo) => TIPOS[tipo].resp.map((k) => salvo(gid).cargos[k]).filter(Boolean);
+const slug = (t) => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 20) || 'membro';
+
+function modalTicket(tipo) {
+  const t = TIPOS[tipo];
+  return new ModalBuilder().setCustomId(`pf:tkm:${tipo}`).setTitle(`${t.emoji} ${t.nome}`.slice(0, 45)).addComponents(
+    ...t.campos.map(([id, label, ph, req, estilo]) => new ActionRowBuilder().addComponents(new TextInputBuilder().setCustomId(id).setLabel(label.slice(0, 45)).setPlaceholder(ph).setRequired(req)
+      .setStyle(estilo === 'longo' ? TextInputStyle.Paragraph : TextInputStyle.Short).setMaxLength(estilo === 'longo' ? 1000 : 100))),
+  );
+}
+
+async function abrirTicket(i, tipo) {
+  const s = salvo(i.guildId), t = TIPOS[tipo], g = i.guild;
+  await i.deferReply({ flags: EF });
+  const aberto = Object.entries(s.tickets).find(([cid, x]) => x.uid === i.user.id && x.tipo === tipo && g.channels.cache.has(cid));
+  if (aberto) return i.editReply(`⏳ Você já tem um ticket de **${t.nome}** aberto: <#${aberto[0]}>`);
+  const cat = s.catTickets && g.channels.cache.get(s.catTickets);
+  if (!cat) return i.editReply('⚠️ A categoria de tickets não existe. Peça pra um administrador usar `/montarpf`.');
+  const resp = respIds(i.guildId, tipo);
+  const VER = [P.ViewChannel, P.SendMessages, P.ReadMessageHistory, P.AttachFiles, P.EmbedLinks, P.AddReactions];
+  const n = ++s.ticketN;
+  const canal = await g.channels.create({
+    name: `${t.prefixo}-${slug(i.member?.displayName || i.user.username)}-${n}`, type: ChannelType.GuildText, parent: cat.id,
+    topic: `${t.emoji} ${t.nome} • aberto por ${i.user.tag} (${i.user.id})`,
+    permissionOverwrites: [
+      { id: g.roles.everyone.id, type: 0, deny: [P.ViewChannel] },
+      { id: i.user.id, type: 1, allow: VER },
+      ...resp.map((id) => ({ id, type: 0, allow: [...VER, P.ManageMessages] })),
+      { id: g.members.me.id, type: 1, allow: [...VER, P.ManageChannels, P.ManageRoles] },
+    ],
+    reason: `Ticket ${t.nome}`,
+  });
+  s.tickets[canal.id] = { uid: i.user.id, tipo, n, aberto: Date.now() };
+  store.salvar();
+  const e = new EmbedBuilder().setColor(tipo === 'policia' ? COR.vermelho : tipo === 'duvida' ? COR.verde : COR.dourado)
+    .setTitle(`${t.emoji} ${t.nome} • #${n}`)
+    .setDescription(`Olá <@${i.user.id}>! A equipe já foi avisada e vai te responder aqui.\nEnquanto isso, mande **mais detalhes ou provas** se tiver.`)
+    .addFields(...t.campos.map(([id, label]) => ({ name: label.slice(0, 256), value: (i.fields.getTextInputValue(id).trim() || '—').slice(0, 1024) })), { name: '🎓 Atendente', value: 'Ninguém assumiu ainda' })
+    .setThumbnail(i.user.displayAvatarURL({ size: 128 })).setFooter({ text: RODAPE }).setTimestamp();
+  const botoes = new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId('pf:tka').setLabel('Assumir').setEmoji('🙋').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId('pf:tkf').setLabel('Fechar ticket').setEmoji('🔒').setStyle(ButtonStyle.Danger),
+  );
+  await canal.send({ content: `<@${i.user.id}> ${mencao(resp)}`, embeds: [e], components: [botoes], allowedMentions: { users: [i.user.id], roles: resp } });
+  return i.editReply(`✅ Ticket aberto: ${canal}`);
+}
+
+async function fecharTicket(i) {
+  const s = salvo(i.guildId), info = s.tickets[i.channelId];
+  await i.update({ content: '🔒 Fechando o ticket e salvando a conversa…', components: [] }).catch(() => {});
+  // conversa inteira em .txt pro canal de logs
+  const linhas = [];
+  let antes;
+  for (let v = 0; v < 10; v++) {
+    const lote = await i.channel.messages.fetch({ limit: 100, before: antes }).catch(() => null);
+    if (!lote || !lote.size) break;
+    for (const m of lote.values()) linhas.push(`[${new Date(m.createdTimestamp).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}] ${m.author.tag}: ${m.content || ''}${m.embeds.length ? ' [embed]' : ''}${m.attachments.size ? ' ' + [...m.attachments.values()].map((a) => a.url).join(' ') : ''}`);
+    antes = lote.last().id;
+  }
+  linhas.reverse();
+  const t = info && TIPOS[info.tipo];
+  const log = s.logTickets && i.guild.channels.cache.get(s.logTickets);
+  const resumo = new EmbedBuilder().setColor(COR.cinza).setTitle(`📁 Ticket fechado${t ? ` — ${t.emoji} ${t.nome} #${info.n}` : ''}`)
+    .addFields(
+      { name: 'Aberto por', value: info ? `<@${info.uid}>` : '—', inline: true },
+      { name: 'Fechado por', value: `<@${i.user.id}>`, inline: true },
+      { name: 'Mensagens', value: String(linhas.length), inline: true },
+    ).setTimestamp();
+  await log?.send({ embeds: [resumo], files: [new AttachmentBuilder(Buffer.from(linhas.join('\n'), 'utf8'), { name: `${i.channel.name}.txt` })] }).catch(() => {});
+  if (info) i.guild.members.fetch(info.uid).then((m) => m.send(`🔒 Seu ticket **${t ? t.nome : ''}** na **${i.guild.name}** foi fechado. Obrigado por entrar em contato!`)).catch(() => {});
+  delete s.tickets[i.channelId]; store.salvar();
+  setTimeout(() => i.channel.delete('Ticket fechado').catch(() => {}), 4000);
+}
+
 // ---------- comandos ----------
 const opCargo = (name, description) => ({ type: 8, name, description, required: false });
 const opCanal = (name, description) => ({ type: 7, name, description, required: false, channel_types: [0] });
@@ -584,13 +728,13 @@ const COMANDOS = [
   { name: 'montarpf', description: 'Monta o servidor da Polícia Federal: cargos, canais, permissões e painéis', default_member_permissions: String(P.Administrator), dm_permission: false },
   {
     name: 'painelpf', description: 'Envia de novo um painel da Polícia Federal', default_member_permissions: String(P.Administrator), dm_permission: false,
-    options: [{ type: 3, name: 'qual', description: 'Qual painel', required: true, choices: [{ name: '📋 Registro', value: 'registro' }, { name: '📘 Solicitar curso', value: 'curso' }, { name: '🔔 Boas-vindas', value: 'boasvindas' }, { name: 'Todos', value: 'todos' }] }],
+    options: [{ type: 3, name: 'qual', description: 'Qual painel', required: true, choices: [{ name: '📋 Registro', value: 'registro' }, { name: '📘 Solicitar curso', value: 'curso' }, { name: '🔔 Boas-vindas', value: 'boasvindas' }, { name: '🎫 Atendimento (ticket)', value: 'ticket' }, { name: 'Todos', value: 'todos' }] }],
   },
   {
     name: 'pfconfig', description: 'Configura quem aprova registros e cursos (sem opções = mostra a configuração)', default_member_permissions: String(P.Administrator), dm_permission: false,
     options: [
       opCargo('aprovador-registro', 'Cargo que pode aprovar registros (o comando geral sempre pode)'),
-      opCargo('cargo-registro', 'Patente que o aprovado ganha (junto com Police Department)'),
+      opCargo('cargo-registro', 'Patente que o aprovado ganha (junto com Departamento da PF)'),
       opCanal('canal-aprovacao', 'Canal onde chegam os registros'),
       opCargo('pode-solicitar-curso', 'Cargo que pode solicitar cursos'),
       opCargo('aprovador-curso', 'Cargo que pode aprovar cursos (o comando geral sempre pode)'),
@@ -618,7 +762,7 @@ async function comando(i) {
   if (n === 'painelpf') {
     await i.deferReply({ flags: EF });
     configPadrao(i.guildId);
-    const tipos = i.options.getString('qual') === 'todos' ? ['boasvindas', 'registro', 'curso'] : [i.options.getString('qual')];
+    const tipos = i.options.getString('qual') === 'todos' ? ['boasvindas', 'registro', 'curso', 'ticket'] : [i.options.getString('qual')];
     const out = [];
     for (const t of tipos) { const r = await garantirPainel(i.guild, t, true).catch((e) => ({ erro: e.message })); out.push(r.erro ? `⚠️ ${t}: ${r.erro}` : `✅ ${t} enviado`); }
     return i.editReply(out.join('\n'));
@@ -711,6 +855,27 @@ async function componente(i) {
   }
   if (acao === 'crnm') { await i.deferReply({ flags: EF }); return decidirCurso(i, 'no', uid, k, i.fields.getTextInputValue('motivo').trim()); }
 
+  // tickets
+  if (acao === 'tk') return i.showModal(modalTicket(i.values[0]));
+  if (acao === 'tkm') return abrirTicket(i, uid);
+  if (acao === 'tka' || acao === 'tkf' || acao === 'tkfc' || acao === 'tkfn') {
+    const info = s.tickets[i.channelId];
+    const ehResp = info && temAlgum(i.member, respIds(i.guildId, info.tipo));
+    if (acao === 'tka') {
+      if (!ehResp) return i.reply({ content: '🔒 Só a equipe responsável pode assumir.', flags: EF });
+      const e = EmbedBuilder.from(i.message.embeds[0]);
+      e.setFields((e.data.fields || []).map((x) => (x.name.includes('Atendente') ? { ...x, value: `<@${i.user.id}>` } : x)));
+      await i.message.edit({ embeds: [e] });
+      return i.reply({ content: `🙋 <@${i.user.id}> assumiu este atendimento.` });
+    }
+    if (!ehResp && info?.uid !== i.user.id) return i.reply({ content: '🔒 Só quem abriu ou a equipe pode fechar.', flags: EF });
+    if (acao === 'tkf') return i.reply({ content: 'Tem certeza que quer **fechar** este ticket? A conversa vai ser salva.', flags: EF, components: [new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId('pf:tkfc').setLabel('Sim, fechar').setEmoji('🔒').setStyle(ButtonStyle.Danger),
+      new ButtonBuilder().setCustomId('pf:tkfn').setLabel('Cancelar').setStyle(ButtonStyle.Secondary))] });
+    if (acao === 'tkfn') return i.update({ content: 'Ok, o ticket continua aberto.', components: [] });
+    return fecharTicket(i);
+  }
+
   // postagens
   if (acao === 'post' || acao === 'edit') {
     const r = rascunhos.get(i.user.id);
@@ -735,4 +900,29 @@ async function componente(i) {
   }
 }
 
-module.exports = { COMANDOS, NOMES, comando, componente, montar, CARGOS, ESTRUTURA, _teste: { painel, modalRegistro, modalPost, montarPost, CURSOS } };
+// quem entra no servidor já ganha 👤 Membro (se a PF já foi montada nesse servidor)
+async function entrou(m) {
+  if (m.user.bot) return;
+  const s = store.data.pf?.[m.guild.id];
+  const membro = s?.cargos?.membro, dep = s?.cargos?.pd;
+  if (!membro || !m.guild.roles.cache.has(membro)) return;
+  if ((dep && m.roles.cache.has(dep)) || m.roles.cache.has(membro)) return;
+  await m.roles.add(membro, 'Entrou no servidor da PF');
+}
+
+// dá 👤 Membro pra quem já está no servidor e ainda não tem nem Membro nem Departamento
+async function darMembroATodos(guild, rel) {
+  const s = salvo(guild.id), membro = s.cargos.membro, dep = s.cargos.pd;
+  if (!membro) return;
+  const todos = await guild.members.fetch().catch(() => null);
+  if (!todos) { rel.avisos.push('Não consegui listar os membros pra dar **👤 Membro** a quem já está no servidor: ligue a **Server Members Intent** do bot no Discord Developer Portal.'); return; }
+  let dados = 0;
+  for (const m of todos.values()) {
+    if (m.user.bot || m.roles.cache.has(membro) || (dep && m.roles.cache.has(dep))) continue;
+    if (dados >= 500) break;
+    if (await m.roles.add(membro, 'PF /montarpf: membro sem cargo').then(() => true).catch(() => false)) dados++;
+  }
+  if (dados) rel.avisos.push(`Dei **👤 Membro** pra ${dados} pessoa(s) que já estavam no servidor sem cargo.`);
+}
+
+module.exports = { entrou, COMANDOS, NOMES, comando, componente, montar, CARGOS, ESTRUTURA, _teste: { painel, modalRegistro, modalPost, montarPost, CURSOS, modalTicket, TIPOS } };
