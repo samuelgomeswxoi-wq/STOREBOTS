@@ -23,6 +23,7 @@ const ticketpro = require('./ticketpro');
 const hosting = require('./hosting');
 const seguranca = require('./seguranca');
 const extras = require('./extras');
+const policia = require('./policia');
 seguranca.init({ nossos: () => new Set([...bots.values()].map((b) => b.id).filter(Boolean)) });
 
 const bots = new Map(); // slot -> { slot, token, id, client, status, bio }
@@ -54,6 +55,7 @@ const temTicketPro = (bot) => !!bot && bot.slot > 0 && cfg.BOTS_TICKETPRO.includ
 // bot de segurança/backup: o de tag #6641 (achado sozinho) ou BOTS_SEGURANCA
 const temSeguranca = (bot) => !!bot && (cfg.BOTS_SEGURANCA.includes(bot.slot) || store.data.segSlot === bot.slot);
 const temExtras = (bot) => !!bot && cfg.BOTS_EXTRAS.includes(bot.slot);
+const temPolicia = (bot) => !!bot && cfg.BOTS_POLICIA.includes(bot.slot);
 const temSistemas = (bot) => !!bot && bot.slot > 0 && cfg.BOTS_SISTEMAS.includes(bot.slot) && !temTicketPro(bot);
 
 function online(bot) {
@@ -156,7 +158,7 @@ function cargoMembro(guild) {
 
 async function registrarComandos(bot) {
   try {
-    const segCmds = [...(temSeguranca(bot) ? seguranca.COMANDOS : []), ...(temExtras(bot) ? extras.COMANDOS : [])];
+    const segCmds = [...(temSeguranca(bot) ? seguranca.COMANDOS : []), ...(temExtras(bot) ? extras.COMANDOS : []), ...(temPolicia(bot) ? policia.COMANDOS : [])];
     const lojaCmds = temTicketPro(bot) ? ticketpro.COMANDOS : temSistemas(bot) ? cliente.COMANDOS : [];
     const body = bot === botComandos() ? [...COMANDOS, ...COMANDOS_PRINCIPAL, ...comunidade.COMANDOS, ...membros.COMANDOS, ...loja.COMANDOS, ...require('./ia').COMANDOS, ...hosting.COMANDOS, ...lojaCmds, ...segCmds] : [...COMANDOS, ...lojaCmds, ...segCmds];
     await bot.client.rest.put(Routes.applicationCommands(bot.client.user.id), { body });
@@ -481,6 +483,7 @@ async function avisarErro(bot, i, e) {
 async function tratarComando(bot, i) {
   if (!i.guildId) return;
   const ctx = { ehDonoDiscord };
+  if (temPolicia(bot) && i.isChatInputCommand() && policia.NOMES.has(i.commandName)) return policia.comando(i);
   if (temExtras(bot)) {
     if ((i.isButton() || i.isModalSubmit() || i.isUserSelectMenu()) && /^ex:/.test(i.customId)) return extras.componente(i);
     if (i.isChatInputCommand() && extras.NOMES.has(i.commandName)) return extras.comando(i);

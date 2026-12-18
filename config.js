@@ -39,5 +39,7 @@ module.exports = {
   BOTS_SISTEMAS: lista(process.env.BOTS_SISTEMAS || '1').map(Number).filter((n) => n > 0),
   // bots com o ticket completo (painéis, atendimento numerado, transcript) e /cargos. Padrão: só o BOT12
   BOTS_TICKETPRO: lista(process.env.BOTS_TICKETPRO || '12').map(Number).filter((n) => n > 0),
+  // bots com o /montarpf (servidor da Polícia Federal). Padrão: o BOT13
+  BOTS_POLICIA: lista(process.env.BOTS_POLICIA || '13').map(Number).filter((n) => n > 0),
   BOT_COMANDOS: Number(String(process.env.BOT_COMANDOS || '').replace(/\D/g, '')) || 0,
 };

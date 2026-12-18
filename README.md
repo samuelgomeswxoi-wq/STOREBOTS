@@ -159,3 +159,10 @@ Os bots dos clientes rodam no **agente de host** (pasta `host-agente`, no seu PC
 - `/listarcg` — lista cada cargo com os membros (@cargo / > membros / ----)
 - `/sorteio` · `/votacao` · `/atualizacao` · `/spoiler` · `/mensagem canal` · `/avaliacoes`
 - Verificação Roblox: código de 4 palavras na bio, vale 10 min, só a pessoa vê.
+
+## 👮 Polícia Federal do BOT13 (variável opcional `BOTS_POLICIA`, padrão `13`)
+No servidor da polícia, um administrador usa **`/montarpf`** (o bot precisa de **Administrador** e ficar no **topo** dos cargos).
+Ele cria/ajusta todos os cargos (Direção, patentes, Acadepol, C.O.T., C.A.O.P., G.T.M., P.F.I., cursos e táticos),
+as categorias e canais com as permissões certas. Pode rodar de novo: só cria o que falta e corrige as permissões.
+- Policial novo: dê **👮 Police Department 👮** + a patente.
+- Cada unidade vê só a própria categoria; o comando geral (Prefeitura → Delegado) vê e fala em tudo.
